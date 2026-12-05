@@ -7,6 +7,7 @@ public static class AuditActions
     public const string TeamRejected = "TeamRejected";
     public const string TeamSuspended = "TeamSuspended";
     public const string TeamRemoved = "TeamRemoved";
+    public const string TeamReinstated = "TeamReinstated";
 
     public const string PlayerAdded = "PlayerAdded";
     public const string PlayerReleased = "PlayerReleased";
@@ -19,3 +20,4 @@ public static class AuditActions
     public const string MatchDataSubmitted = "MatchDataSubmitted";
     public const string NotificationSent = "NotificationSent";
 }
+

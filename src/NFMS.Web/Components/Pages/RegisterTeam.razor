@@ -1,0 +1,82 @@
+﻿@page "/register-team"
+@using Microsoft.EntityFrameworkCore
+@using NFMS.Domain.Entities
+@using NFMS.Infrastructure.Persistence
+@inject NfmsDbContext Db
+
+<PageTitle>Register your team</PageTitle>
+
+<h3>Register your club</h3>
+
+@if (Done is not null)
+{
+    <div class="alert alert-success">
+        Registration submitted. Your team is <strong>Pending</strong> until a Country Admin approves it.
+        You can <a href="/login">sign in</a> now to check its status.
+    </div>
+}
+
+@if (Error is not null)
+{
+    <div class="alert alert-danger">@Error</div>
+}
+
+<form method="post" action="/auth/register-team" style="max-width:420px">
+    <AntiforgeryToken />
+
+    <div class="mb-3">
+        <label class="form-label">Country</label>
+        <select name="countryId" class="form-select" required>
+            <option value="">Select a country</option>
+            @foreach (var c in countries)
+            {
+                <option value="@c.Id">@c.Name</option>
+            }
+        </select>
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Team name</label>
+        <input name="teamName" class="form-control" maxlength="150" required />
+    </div>
+    <div class="mb-3">
+        <label class="form-label">City</label>
+        <input name="city" class="form-control" maxlength="100" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Home venue</label>
+        <input name="homeVenue" class="form-control" maxlength="150" />
+    </div>
+
+    <hr />
+    <h5>Owner account</h5>
+
+    <div class="mb-3">
+        <label class="form-label">Your full name</label>
+        <input name="ownerName" class="form-control" maxlength="150" required />
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Email</label>
+        <input name="email" type="email" class="form-control" required />
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Password</label>
+        <input name="password" type="password" class="form-control" required />
+        <div class="form-text">At least 8 characters with an uppercase letter, a lowercase letter, a digit and a symbol.</div>
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Confirm password</label>
+        <input name="confirmPassword" type="password" class="form-control" required />
+    </div>
+
+    <button type="submit" class="btn btn-primary">Submit registration</button>
+</form>
+
+@code {
+    [SupplyParameterFromQuery] public string? Error { get; set; }
+    [SupplyParameterFromQuery] public string? Done { get; set; }
+
+    private List<Country> countries = new();
+
+    protected override async Task OnInitializedAsync() =>
+        countries = await Db.Countries.AsNoTracking().OrderBy(c => c.Name).ToListAsync();
+}

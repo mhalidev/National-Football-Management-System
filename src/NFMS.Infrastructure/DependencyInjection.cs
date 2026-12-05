@@ -46,9 +46,17 @@ public static class DependencyInjection
         .AddDefaultTokenProviders();
 
         services.AddNfmsAuthorization();
+        services.AddScoped<NFMS.Application.Abstractions.IRosterService, NFMS.Infrastructure.Services.RosterService>();
+        services.AddScoped<NFMS.Application.Abstractions.ITeamApprovalService, NFMS.Infrastructure.Services.TeamApprovalService>();
+        services.AddScoped<NFMS.Application.Abstractions.IDashboardService, NFMS.Infrastructure.Services.DashboardService>();
+        services.AddScoped<NFMS.Application.Abstractions.ITeamRegistrationService, NFMS.Infrastructure.Services.TeamRegistrationService>();
         services.AddScoped<NFMS.Application.Abstractions.IAuditService, NFMS.Infrastructure.Services.AuditService>();
         return services;
     }
 }
+
+
+
+
 
 

@@ -36,9 +36,11 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 app.MapAuthEndpoints();
+app.MapRegistrationEndpoints();
 await IdentitySeeder.SeedAsync(app.Services, app.Configuration);
 
 app.Run();
+
 
 
 

@@ -1,0 +1,81 @@
+﻿@page "/admin/dashboard"
+@attribute [Authorize(Policy = NFMS.Domain.Common.Policies.CountryAdmin)]
+@using NFMS.Application.Abstractions
+@using NFMS.Application.Features.Dashboard
+@inject IDashboardService Dashboard
+
+<PageTitle>Country dashboard</PageTitle>
+
+@if (data is null)
+{
+    <p>No dashboard available for your account.</p>
+}
+else
+{
+    <h3>@data.CountryName: national dashboard</h3>
+    <p><a href="/admin/teams">Manage teams and approvals</a></p>
+
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-4 col-lg-2"><div class="card text-center"><div class="card-body">
+            <div class="fs-2">@data.ActiveTeams</div><div class="text-muted">Active teams</div></div></div></div>
+        <div class="col-6 col-md-4 col-lg-2"><div class="card text-center @(data.PendingTeams > 0 ? "border-warning" : "")"><div class="card-body">
+            <div class="fs-2">@data.PendingTeams</div><div class="text-muted">Pending approvals</div></div></div></div>
+        <div class="col-6 col-md-4 col-lg-2"><div class="card text-center"><div class="card-body">
+            <div class="fs-2">@data.SuspendedTeams</div><div class="text-muted">Suspended</div></div></div></div>
+        <div class="col-6 col-md-4 col-lg-2"><div class="card text-center"><div class="card-body">
+            <div class="fs-2">@data.UpcomingMatches</div><div class="text-muted">Upcoming matches</div></div></div></div>
+        <div class="col-6 col-md-4 col-lg-2"><div class="card text-center"><div class="card-body">
+            <div class="fs-2">@data.AwaitingDataMatches</div><div class="text-muted">Awaiting data</div></div></div></div>
+        <div class="col-6 col-md-4 col-lg-2"><div class="card text-center"><div class="card-body">
+            <div class="fs-2">@data.CompletedMatches</div><div class="text-muted">Completed</div></div></div></div>
+    </div>
+
+    <div class="row">
+        <div class="col-lg-6">
+            <h5>Oldest pending registrations</h5>
+            @if (data.OldestPending.Count == 0)
+            {
+                <p class="text-muted">No pending teams.</p>
+            }
+            else
+            {
+                <table class="table table-sm">
+                    <thead><tr><th>Team</th><th>City</th><th>Registered (UTC)</th></tr></thead>
+                    <tbody>
+                    @foreach (var t in data.OldestPending)
+                    {
+                        <tr><td>@t.Name</td><td>@t.City</td><td>@t.RegisteredAtUtc.ToString("yyyy-MM-dd HH:mm")</td></tr>
+                    }
+                    </tbody>
+                </table>
+            }
+        </div>
+        <div class="col-lg-6">
+            <h5>Next fixtures</h5>
+            @if (data.NextFixtures.Count == 0)
+            {
+                <p class="text-muted">No upcoming fixtures.</p>
+            }
+            else
+            {
+                <table class="table table-sm">
+                    <thead><tr><th>Match</th><th>Kickoff (UTC)</th><th>Venue</th></tr></thead>
+                    <tbody>
+                    @foreach (var m in data.NextFixtures)
+                    {
+                        <tr><td>@m.HomeTeam vs @m.AwayTeam</td><td>@m.MatchDateUtc.ToString("yyyy-MM-dd HH:mm")</td><td>@m.Venue</td></tr>
+                    }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private CountryDashboardDto? data;
+
+    protected override async Task OnInitializedAsync() =>
+        data = await Dashboard.GetCountryDashboardAsync();
+}
+

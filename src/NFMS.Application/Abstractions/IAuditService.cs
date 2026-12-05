@@ -9,5 +9,6 @@ public interface IAuditService
         object? details = null,
         Guid? countryId = null,
         Guid? teamId = null,
+        string? actorUserId = null,
         CancellationToken ct = default);
 }

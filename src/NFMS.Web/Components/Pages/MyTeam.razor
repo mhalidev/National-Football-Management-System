@@ -1,0 +1,45 @@
+﻿@page "/my-team"
+@attribute [Authorize(Policy = NFMS.Domain.Common.Policies.TeamOwner)]
+@using Microsoft.EntityFrameworkCore
+@using NFMS.Application.Abstractions
+@using NFMS.Domain.Entities
+@using NFMS.Infrastructure.Persistence
+@inject NfmsDbContext Db
+@inject ICurrentUser Me
+
+<PageTitle>My team</PageTitle>
+
+<h3>My team</h3>
+<p><a href="/my-team/roster">Manage roster</a></p>
+
+@if (team is null)
+{
+    <p>No team found for your account.</p>
+}
+else
+{
+    <table class="table table-sm" style="max-width:480px">
+        <tr><th>Name</th><td>@team.Name</td></tr>
+        <tr><th>Country</th><td>@team.Country.Name</td></tr>
+        <tr><th>City</th><td>@team.City</td></tr>
+        <tr><th>Home venue</th><td>@team.HomeVenue</td></tr>
+        <tr><th>Status</th><td><strong>@team.Status</strong></td></tr>
+    </table>
+
+    @if (team.Status == NFMS.Domain.Enums.TeamStatus.Pending)
+    {
+        <div class="alert alert-info">Waiting for Country Admin approval.</div>
+    }
+}
+
+@code {
+    private Team? team;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var id = Me.TeamId;
+        team = await Db.Teams.AsNoTracking().Include(t => t.Country)
+            .FirstOrDefaultAsync(t => t.Id == id);
+    }
+}
+

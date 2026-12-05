@@ -1,0 +1,168 @@
+﻿@page "/admin/teams"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = NFMS.Domain.Common.Policies.CountryAdmin)]
+@using Microsoft.EntityFrameworkCore
+@using NFMS.Application.Abstractions
+@using NFMS.Application.Features.Teams
+@using NFMS.Domain.Enums
+@using NFMS.Infrastructure.Persistence
+@inject NfmsDbContext Db
+@inject ITeamApprovalService Approval
+
+<PageTitle>Team approvals</PageTitle>
+
+<h3>Teams</h3>
+
+@if (message is not null)
+{
+    <div class="alert @(isError ? "alert-danger" : "alert-success")">@message</div>
+}
+
+<div class="mb-3" style="max-width:240px">
+    <label class="form-label">Show</label>
+    <select class="form-select" @onchange="OnFilterChanged">
+        <option value="">All teams</option>
+        @foreach (var s in Enum.GetValues<TeamStatus>())
+        {
+            <option value="@s" selected="@(filter == s)">@s</option>
+        }
+    </select>
+</div>
+
+@if (confirmTeamId is not null)
+{
+    <div class="alert alert-warning">
+        <strong>Confirm: @confirmAction team "@confirmTeamName"?</strong>
+        <div class="mt-2" style="max-width:420px">
+            <input class="form-control mb-2" placeholder="Reason (optional)" maxlength="300" @bind="reason" />
+            <button class="btn btn-danger btn-sm me-2" @onclick="ConfirmAsync">Confirm</button>
+            <button class="btn btn-secondary btn-sm" @onclick="CancelConfirm">Cancel</button>
+        </div>
+    </div>
+}
+
+@if (rows.Count == 0)
+{
+    <p class="text-muted">No teams found.</p>
+}
+else
+{
+    <table class="table table-sm align-middle">
+        <thead>
+            <tr><th>Team</th><th>City</th><th>Owner</th><th>Status</th><th>Registered (UTC)</th><th></th></tr>
+        </thead>
+        <tbody>
+        @foreach (var t in rows)
+        {
+            <tr>
+                <td>@t.Name</td>
+                <td>@t.City</td>
+                <td>@t.OwnerEmail</td>
+                <td><span class="badge @BadgeClass(t.Status)">@t.Status</span></td>
+                <td>@t.CreatedAtUtc.ToString("yyyy-MM-dd HH:mm")</td>
+                <td class="text-nowrap">
+                    @if (t.Status == TeamStatus.Pending)
+                    {
+                        <button class="btn btn-success btn-sm" @onclick="() => RunAsync(t.Id, TeamAction.Approve)">Approve</button>
+                        <button class="btn btn-outline-danger btn-sm" @onclick="() => AskConfirm(t, TeamAction.Reject)">Reject</button>
+                    }
+                    else if (t.Status == TeamStatus.Active)
+                    {
+                        <button class="btn btn-warning btn-sm" @onclick="() => AskConfirm(t, TeamAction.Suspend)">Suspend</button>
+                        <button class="btn btn-outline-danger btn-sm" @onclick="() => AskConfirm(t, TeamAction.Remove)">Remove</button>
+                    }
+                    else if (t.Status == TeamStatus.Suspended)
+                    {
+                        <button class="btn btn-success btn-sm" @onclick="() => RunAsync(t.Id, TeamAction.Reinstate)">Reinstate</button>
+                        <button class="btn btn-outline-danger btn-sm" @onclick="() => AskConfirm(t, TeamAction.Remove)">Remove</button>
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}
+
+@code {
+    private record Row(Guid Id, string Name, string? City, string? OwnerEmail, TeamStatus Status, DateTime CreatedAtUtc);
+
+    private List<Row> rows = new();
+    private TeamStatus? filter;
+    private string? message;
+    private bool isError;
+
+    private Guid? confirmTeamId;
+    private string? confirmTeamName;
+    private TeamAction confirmAction;
+    private string? reason;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        // The Step 6 filter already restricts Teams to the admin's country.
+        var query =
+            from t in Db.Teams.AsNoTracking()
+            join u in Db.Users.AsNoTracking() on t.OwnerUserId equals u.Id into owners
+            from o in owners.DefaultIfEmpty()
+            select new { t, Email = o != null ? o.Email : null };
+
+        if (filter is not null)
+            query = query.Where(x => x.t.Status == filter);
+
+        rows = (await query.OrderBy(x => x.t.Status).ThenBy(x => x.t.CreatedAtUtc).ToListAsync())
+            .Select(x => new Row(x.t.Id, x.t.Name, x.t.City, x.Email, x.t.Status, x.t.CreatedAtUtc))
+            .ToList();
+    }
+
+    private async Task OnFilterChanged(ChangeEventArgs e)
+    {
+        filter = Enum.TryParse<TeamStatus>(e.Value?.ToString(), out var s) ? s : null;
+        CancelConfirm();
+        await LoadAsync();
+    }
+
+    private void AskConfirm(Row t, TeamAction action)
+    {
+        confirmTeamId = t.Id;
+        confirmTeamName = t.Name;
+        confirmAction = action;
+        reason = null;
+    }
+
+    private void CancelConfirm()
+    {
+        confirmTeamId = null;
+        confirmTeamName = null;
+        reason = null;
+    }
+
+    private async Task ConfirmAsync()
+    {
+        if (confirmTeamId is null) return;
+        var id = confirmTeamId.Value;
+        var action = confirmAction;
+        var why = reason;
+        CancelConfirm();
+        await RunAsync(id, action, why);
+    }
+
+    private async Task RunAsync(Guid id, TeamAction action, string? why = null)
+    {
+        var result = await Approval.ApplyAsync(id, action, why);
+        isError = !result.Succeeded;
+        message = result.Succeeded ? $"Team {action.ToString().ToLower()} action completed." : result.Error;
+
+        // Re-read: the context is long-lived in an interactive page and must not show stale rows.
+        Db.ChangeTracker.Clear();
+        await LoadAsync();
+    }
+
+    private static string BadgeClass(TeamStatus s) => s switch
+    {
+        TeamStatus.Active => "bg-success",
+        TeamStatus.Pending => "bg-warning text-dark",
+        TeamStatus.Suspended => "bg-secondary",
+        _ => "bg-danger"
+    };
+}

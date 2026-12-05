@@ -19,11 +19,11 @@ public class AuditService : IAuditService
     public async Task LogAsync(
         string action, string entityType, Guid entityId,
         object? details = null, Guid? countryId = null, Guid? teamId = null,
-        CancellationToken ct = default)
+        string? actorUserId = null, CancellationToken ct = default)
     {
         _db.AuditLogs.Add(new AuditLog
         {
-            UserId = _user.UserId ?? "system",
+            UserId = actorUserId ?? _user.UserId ?? "system",
             Action = action,
             EntityType = entityType,
             EntityId = entityId.ToString(),

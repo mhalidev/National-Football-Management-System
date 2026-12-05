@@ -1,0 +1,176 @@
+﻿@page "/my-team/roster"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = NFMS.Domain.Common.Policies.TeamOwner)]
+@using Microsoft.EntityFrameworkCore
+@using NFMS.Application.Abstractions
+@using NFMS.Application.Features.Roster
+@using NFMS.Domain.Enums
+@using NFMS.Infrastructure.Persistence
+@inject NfmsDbContext Db
+@inject IRosterService RosterSvc
+@inject ICurrentUser Me
+
+<PageTitle>Roster</PageTitle>
+
+<h3>Roster</h3>
+<p><a href="/my-team">Back to my team</a></p>
+
+@if (teamStatus is not null && teamStatus != TeamStatus.Active)
+{
+    <div class="alert alert-warning">
+        Your team is <strong>@teamStatus</strong>. You can view the roster, but only Active teams can add or release players.
+    </div>
+}
+
+@if (message is not null)
+{
+    <div class="alert @(isError ? "alert-danger" : "alert-success")">@message</div>
+}
+
+@if (confirmId is not null)
+{
+    <div class="alert alert-warning">
+        <strong>Release @confirmName?</strong> Their login will be disabled.
+        <div class="mt-2" style="max-width:420px">
+            <input class="form-control mb-2" placeholder="Reason (optional)" maxlength="300" @bind="reason" />
+            <button class="btn btn-danger btn-sm me-2" @onclick="ConfirmReleaseAsync">Release</button>
+            <button class="btn btn-secondary btn-sm" @onclick="CancelRelease">Cancel</button>
+        </div>
+    </div>
+}
+
+<table class="table table-sm align-middle">
+    <thead><tr><th>#</th><th>Name</th><th>Position</th><th>Born</th><th>Login email</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var p in rows)
+    {
+        <tr>
+            <td>@p.ShirtNumber</td>
+            <td>@p.FullName</td>
+            <td>@p.Position</td>
+            <td>@p.DateOfBirth.ToString("yyyy-MM-dd")</td>
+            <td>@p.Email</td>
+            <td>
+                @if (teamStatus == TeamStatus.Active)
+                {
+                    <button class="btn btn-outline-danger btn-sm" @onclick="() => AskRelease(p)">Release</button>
+                }
+            </td>
+        </tr>
+    }
+    @if (rows.Count == 0)
+    {
+        <tr><td colspan="6" class="text-muted">No active players yet.</td></tr>
+    }
+    </tbody>
+</table>
+
+@if (teamStatus == TeamStatus.Active)
+{
+    <h5 class="mt-4">Add player</h5>
+    <div style="max-width:420px">
+        <div class="mb-2"><label class="form-label">Full name</label>
+            <input class="form-control" maxlength="150" @bind="fullName" /></div>
+        <div class="mb-2"><label class="form-label">Login email</label>
+            <input class="form-control" type="email" @bind="email" /></div>
+        <div class="mb-2"><label class="form-label">Initial password</label>
+            <input class="form-control" type="password" @bind="password" />
+            <div class="form-text">8+ characters with upper, lower, digit and symbol. Share it with the player privately.</div></div>
+        <div class="mb-2"><label class="form-label">Shirt number</label>
+            <input class="form-control" type="number" min="1" max="99" @bind="shirt" /></div>
+        <div class="mb-2"><label class="form-label">Position</label>
+            <select class="form-select" @bind="position">
+                @foreach (var pos in Enum.GetValues<PlayerPosition>())
+                {
+                    <option value="@pos">@pos</option>
+                }
+            </select></div>
+        <div class="mb-3"><label class="form-label">Date of birth</label>
+            <input class="form-control" type="date" @bind="dob" /></div>
+        <button class="btn btn-primary" @onclick="AddAsync" disabled="@busy">Add player</button>
+    </div>
+}
+
+@code {
+    private record Row(Guid Id, string FullName, int ShirtNumber, PlayerPosition Position, DateOnly DateOfBirth, string? Email);
+
+    private List<Row> rows = new();
+    private TeamStatus? teamStatus;
+    private string? message;
+    private bool isError, busy;
+
+    private string fullName = "", email = "", password = "";
+    private int shirt = 1;
+    private PlayerPosition position = PlayerPosition.Midfielder;
+    private DateOnly dob = new(2000, 1, 1);
+
+    private Guid? confirmId;
+    private string? confirmName, reason;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        Db.ChangeTracker.Clear();
+
+        var id = Me.TeamId;
+        teamStatus = await Db.Teams.AsNoTracking()
+            .Where(t => t.Id == id).Select(t => (TeamStatus?)t.Status).FirstOrDefaultAsync();
+
+        // The Step 6 filter already limits Players to this team.
+        rows = await (
+            from p in Db.Players.AsNoTracking()
+            where p.IsActive
+            join u in Db.Users.AsNoTracking() on p.UserId equals u.Id into us
+            from u in us.DefaultIfEmpty()
+            orderby p.ShirtNumber
+            select new Row(p.Id, p.FullName, p.ShirtNumber, p.Position, p.DateOfBirth, u != null ? u.Email : null)
+        ).ToListAsync();
+    }
+
+    private async Task AddAsync()
+    {
+        busy = true;
+        try
+        {
+            var result = await RosterSvc.AddPlayerAsync(
+                new AddPlayerRequest(fullName, email, password, shirt, position, dob));
+
+            isError = !result.Succeeded;
+            message = result.Succeeded ? $"{fullName.Trim()} added to the roster." : string.Join(" ", result.Errors);
+
+            if (result.Succeeded)
+            {
+                fullName = email = password = "";
+                shirt = rows.Count == 0 ? 1 : Math.Min(99, rows.Max(r => r.ShirtNumber) + 1);
+            }
+        }
+        catch (Exception)
+        {
+            isError = true;
+            message = "Something went wrong. Nothing was saved.";
+        }
+        finally
+        {
+            busy = false;
+            await LoadAsync();
+        }
+    }
+
+    private void AskRelease(Row p) { confirmId = p.Id; confirmName = p.FullName; reason = null; }
+    private void CancelRelease() { confirmId = null; confirmName = null; reason = null; }
+
+    private async Task ConfirmReleaseAsync()
+    {
+        if (confirmId is null) return;
+        var id = confirmId.Value;
+        var why = reason;
+        CancelRelease();
+
+        var result = await RosterSvc.ReleasePlayerAsync(id, why);
+        isError = !result.Succeeded;
+        message = result.Succeeded ? "Player released." : string.Join(" ", result.Errors);
+        await LoadAsync();
+    }
+}
+
