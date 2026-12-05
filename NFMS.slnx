@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NFMS.Application/NFMS.Application.csproj" />
+    <Project Path="src/NFMS.Domain/NFMS.Domain.csproj" />
+    <Project Path="src/NFMS.Infrastructure/NFMS.Infrastructure.csproj" />
+    <Project Path="src/NFMS.Web/NFMS.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NFMS.Application.Tests/NFMS.Application.Tests.csproj" />
+    <Project Path="tests/NFMS.Domain.Tests/NFMS.Domain.Tests.csproj" />
+  </Folder>
+</Solution>
