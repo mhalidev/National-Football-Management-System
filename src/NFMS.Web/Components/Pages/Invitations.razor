@@ -1,0 +1,203 @@
+﻿@page "/my-team/invitations"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = NFMS.Domain.Common.Policies.TeamOwner)]
+@using Microsoft.EntityFrameworkCore
+@using NFMS.Application.Abstractions
+@using NFMS.Application.Features.Invitations
+@using NFMS.Domain.Enums
+@using NFMS.Infrastructure.Persistence
+@inject NfmsDbContext Db
+@inject IInvitationService InvitationSvc
+@inject ICurrentUser Me
+
+<PageTitle>Match invitations</PageTitle>
+
+<h3>Match invitations</h3>
+<p><a href="/my-team">Back to my team</a></p>
+
+@if (teamStatus is not null && teamStatus != TeamStatus.Active)
+{
+    <div class="alert alert-warning">
+        Your team is <strong>@teamStatus</strong>. Only Active teams can send or answer invitations.
+    </div>
+}
+
+@if (message is not null)
+{
+    <div class="alert @(isError ? "alert-danger" : "alert-success")">@message</div>
+}
+
+@if (teamStatus == TeamStatus.Active)
+{
+    <h5 class="mt-3">Send a proposal</h5>
+    <div style="max-width:420px">
+        <div class="mb-2"><label class="form-label">Opponent</label>
+            <select class="form-select" @bind="toTeamId">
+                <option value="@Guid.Empty">Select a team</option>
+                @foreach (var t in opponents)
+                {
+                    <option value="@t.Id">@t.Name</option>
+                }
+            </select></div>
+        <div class="mb-2"><label class="form-label">Date and time (UTC)</label>
+            <input class="form-control" type="datetime-local" @bind="proposedAt" />
+            <div class="form-text">Enter UTC time. Pakistan is UTC+5, so 8:00 PM local is 3:00 PM UTC.</div></div>
+        <div class="mb-2"><label class="form-label">Venue</label>
+            <input class="form-control" maxlength="150" @bind="venue" /></div>
+        <div class="mb-3"><label class="form-label">Match type</label>
+            <select class="form-select" @bind="kind">
+                @foreach (var k in Enum.GetValues<MatchKind>())
+                {
+                    <option value="@k">@k</option>
+                }
+            </select></div>
+        <button class="btn btn-primary" @onclick="SendAsync" disabled="@busy">Send proposal</button>
+    </div>
+}
+
+<h5 class="mt-4">Inbox (proposals sent to you)</h5>
+<table class="table table-sm align-middle">
+    <thead><tr><th>From</th><th>Kickoff (UTC)</th><th>Venue</th><th>Type</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var i in inbox)
+    {
+        <tr>
+            <td>@i.Other</td>
+            <td>@i.ProposedAtUtc.ToString("yyyy-MM-dd HH:mm")</td>
+            <td>@i.Venue</td>
+            <td>@i.Kind</td>
+            <td><span class="badge @BadgeClass(i.Status)">@i.Status</span></td>
+            <td class="text-nowrap">
+                @if (i.Status == InvitationStatus.Pending && teamStatus == TeamStatus.Active)
+                {
+                    <button class="btn btn-success btn-sm" @onclick="() => RespondAsync(i.Id, true)">Accept</button>
+                    <button class="btn btn-outline-danger btn-sm" @onclick="() => RespondAsync(i.Id, false)">Decline</button>
+                }
+            </td>
+        </tr>
+    }
+    @if (inbox.Count == 0)
+    {
+        <tr><td colspan="6" class="text-muted">Nothing in your inbox.</td></tr>
+    }
+    </tbody>
+</table>
+
+<h5 class="mt-4">Outbox (proposals you sent)</h5>
+<table class="table table-sm align-middle">
+    <thead><tr><th>To</th><th>Kickoff (UTC)</th><th>Venue</th><th>Type</th><th>Status</th></tr></thead>
+    <tbody>
+    @foreach (var i in outbox)
+    {
+        <tr>
+            <td>@i.Other</td>
+            <td>@i.ProposedAtUtc.ToString("yyyy-MM-dd HH:mm")</td>
+            <td>@i.Venue</td>
+            <td>@i.Kind</td>
+            <td><span class="badge @BadgeClass(i.Status)">@i.Status</span></td>
+        </tr>
+    }
+    @if (outbox.Count == 0)
+    {
+        <tr><td colspan="5" class="text-muted">You have not sent any proposals.</td></tr>
+    }
+    </tbody>
+</table>
+
+@code {
+    private record TeamOption(Guid Id, string Name);
+    private record Row(Guid Id, string Other, DateTime ProposedAtUtc, string Venue, MatchKind Kind, InvitationStatus Status);
+
+    private List<TeamOption> opponents = new();
+    private List<Row> inbox = new();
+    private List<Row> outbox = new();
+    private TeamStatus? teamStatus;
+    private string? message;
+    private bool isError, busy;
+
+    private Guid toTeamId = Guid.Empty;
+    private DateTime proposedAt = DateTime.UtcNow.Date.AddDays(7).AddHours(15);
+    private string venue = "";
+    private MatchKind kind = MatchKind.Friendly;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        Db.ChangeTracker.Clear();
+        var myId = Me.TeamId;
+
+        var me = await Db.Teams.AsNoTracking()
+            .Where(t => t.Id == myId)
+            .Select(t => new { t.Status, t.HomeVenue })
+            .FirstOrDefaultAsync();
+        teamStatus = me?.Status;
+        if (string.IsNullOrWhiteSpace(venue)) venue = me?.HomeVenue ?? "";
+
+        // The Step 6 filter limits teams to this country. Only Active opponents are offered.
+        opponents = await Db.Teams.AsNoTracking()
+            .Where(t => t.Status == TeamStatus.Active && t.Id != myId)
+            .OrderBy(t => t.Name)
+            .Select(t => new TeamOption(t.Id, t.Name))
+            .ToListAsync();
+
+        // The country filter is not enough here: also restrict to my own team.
+        inbox = await Db.MatchInvitations.AsNoTracking()
+            .Where(i => i.ToTeamId == myId)
+            .OrderBy(i => i.Status).ThenByDescending(i => i.ProposedAtUtc)
+            .Select(i => new Row(i.Id, i.FromTeam.Name, i.ProposedAtUtc, i.Venue, i.MatchKind, i.Status))
+            .ToListAsync();
+
+        outbox = await Db.MatchInvitations.AsNoTracking()
+            .Where(i => i.FromTeamId == myId)
+            .OrderByDescending(i => i.CreatedAtUtc)
+            .Select(i => new Row(i.Id, i.ToTeam.Name, i.ProposedAtUtc, i.Venue, i.MatchKind, i.Status))
+            .ToListAsync();
+    }
+
+    private async Task SendAsync()
+    {
+        busy = true;
+        try
+        {
+            if (toTeamId == Guid.Empty)
+            {
+                isError = true;
+                message = "Choose an opponent.";
+                return;
+            }
+
+            var at = DateTime.SpecifyKind(proposedAt, DateTimeKind.Utc);
+            var result = await InvitationSvc.SendAsync(new SendInvitationRequest(toTeamId, at, venue, kind));
+            isError = !result.Succeeded;
+            message = result.Succeeded ? "Proposal sent." : result.Error;
+            if (result.Succeeded) toTeamId = Guid.Empty;
+        }
+        catch (Exception)
+        {
+            isError = true;
+            message = "Something went wrong. Nothing was saved.";
+        }
+        finally
+        {
+            busy = false;
+            await LoadAsync();
+        }
+    }
+
+    private async Task RespondAsync(Guid id, bool accept)
+    {
+        var result = await InvitationSvc.RespondAsync(id, accept);
+        isError = !result.Succeeded;
+        message = result.Succeeded ? (accept ? "Invitation accepted. The fixture has been created." : "Invitation declined.") : result.Error;
+        await LoadAsync();
+    }
+
+    private static string BadgeClass(InvitationStatus s) => s switch
+    {
+        InvitationStatus.Accepted => "bg-success",
+        InvitationStatus.Declined => "bg-danger",
+        _ => "bg-warning text-dark"
+    };
+}
+

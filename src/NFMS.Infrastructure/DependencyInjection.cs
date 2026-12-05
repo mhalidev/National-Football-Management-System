@@ -46,6 +46,7 @@ public static class DependencyInjection
         .AddDefaultTokenProviders();
 
         services.AddNfmsAuthorization();
+        services.AddScoped<NFMS.Application.Abstractions.IInvitationService, NFMS.Infrastructure.Services.InvitationService>();
         services.AddScoped<NFMS.Application.Abstractions.IRosterService, NFMS.Infrastructure.Services.RosterService>();
         services.AddScoped<NFMS.Application.Abstractions.ITeamApprovalService, NFMS.Infrastructure.Services.TeamApprovalService>();
         services.AddScoped<NFMS.Application.Abstractions.IDashboardService, NFMS.Infrastructure.Services.DashboardService>();
@@ -54,6 +55,7 @@ public static class DependencyInjection
         return services;
     }
 }
+
 
 
 

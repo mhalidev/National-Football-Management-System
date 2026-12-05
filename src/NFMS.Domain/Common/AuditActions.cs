@@ -19,5 +19,7 @@ public static class AuditActions
     public const string LineupLocked = "LineupLocked";
     public const string MatchDataSubmitted = "MatchDataSubmitted";
     public const string NotificationSent = "NotificationSent";
+    public const string FixtureCreated = "FixtureCreated";
 }
+
 

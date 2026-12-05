@@ -10,7 +10,7 @@
 <PageTitle>My team</PageTitle>
 
 <h3>My team</h3>
-<p><a href="/my-team/roster">Manage roster</a></p>
+<p><a href="/my-team/roster">Manage roster</a> | <a href="/my-team/invitations">Match invitations</a> | <a href="/my-team/fixtures">Fixtures</a></p>
 
 @if (team is null)
 {
@@ -42,4 +42,6 @@ else
             .FirstOrDefaultAsync(t => t.Id == id);
     }
 }
+
+
 

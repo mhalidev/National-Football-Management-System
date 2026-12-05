@@ -13,7 +13,7 @@
 else
 {
     <h3>@data.CountryName: national dashboard</h3>
-    <p><a href="/admin/teams">Manage teams and approvals</a></p>
+    <p><a href="/admin/teams">Manage teams and approvals</a> | <a href="/admin/matches">Match directory</a></p>
 
     <div class="row g-3 mb-4">
         <div class="col-6 col-md-4 col-lg-2"><div class="card text-center"><div class="card-body">
@@ -78,4 +78,5 @@ else
     protected override async Task OnInitializedAsync() =>
         data = await Dashboard.GetCountryDashboardAsync();
 }
+
 

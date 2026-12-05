@@ -1,0 +1,53 @@
+﻿@page "/my-team/fixtures"
+@attribute [Authorize(Policy = NFMS.Domain.Common.Policies.TeamOwner)]
+@using Microsoft.EntityFrameworkCore
+@using NFMS.Application.Abstractions
+@using NFMS.Domain.Enums
+@using NFMS.Infrastructure.Persistence
+@inject NfmsDbContext Db
+@inject ICurrentUser Me
+
+<PageTitle>My fixtures</PageTitle>
+
+<h3>My fixtures</h3>
+<p><a href="/my-team">Back to my team</a> | <a href="/my-team/invitations">Match invitations</a></p>
+
+<table class="table table-sm align-middle">
+    <thead><tr><th>Match</th><th>Kickoff (UTC)</th><th>Venue</th><th>Type</th><th>Status</th></tr></thead>
+    <tbody>
+    @foreach (var m in rows)
+    {
+        <tr>
+            <td>@m.Home vs @m.Away @(m.Home == myName ? "(home)" : "(away)")</td>
+            <td>@m.MatchDateUtc.ToString("yyyy-MM-dd HH:mm")</td>
+            <td>@m.Venue</td>
+            <td>@m.Kind</td>
+            <td>@m.Status</td>
+        </tr>
+    }
+    @if (rows.Count == 0)
+    {
+        <tr><td colspan="5" class="text-muted">No fixtures yet. Accepted invitations appear here.</td></tr>
+    }
+    </tbody>
+</table>
+
+@code {
+    private record Row(string Home, string Away, DateTime MatchDateUtc, string Venue, MatchKind Kind, MatchStatus Status);
+
+    private List<Row> rows = new();
+    private string? myName;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var id = Me.TeamId;
+        myName = await Db.Teams.AsNoTracking().Where(t => t.Id == id).Select(t => t.Name).FirstOrDefaultAsync();
+
+        // The country filter applies automatically. Also restrict to my own matches.
+        rows = await Db.Matches.AsNoTracking()
+            .Where(m => m.HomeTeamId == id || m.AwayTeamId == id)
+            .OrderBy(m => m.MatchDateUtc)
+            .Select(m => new Row(m.HomeTeam.Name, m.AwayTeam.Name, m.MatchDateUtc, m.Venue, m.MatchKind, m.Status))
+            .ToListAsync();
+    }
+}
