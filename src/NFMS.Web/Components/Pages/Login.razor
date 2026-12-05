@@ -1,0 +1,28 @@
+﻿@page "/login"
+
+<PageTitle>Sign in</PageTitle>
+
+<h3>Sign in</h3>
+
+@if (Error is not null)
+{
+    <div class="alert alert-danger">Invalid email or password.</div>
+}
+
+<form method="post" action="/auth/login" style="max-width:360px">
+    <AntiforgeryToken />
+    <div class="mb-3">
+        <label class="form-label">Email</label>
+        <input name="email" type="email" class="form-control" required />
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Password</label>
+        <input name="password" type="password" class="form-control" required />
+    </div>
+    <button type="submit" class="btn btn-primary">Sign in</button>
+</form>
+
+@code {
+    [SupplyParameterFromQuery]
+    public string? Error { get; set; }
+}

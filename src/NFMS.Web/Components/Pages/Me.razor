@@ -1,0 +1,17 @@
+﻿@page "/me"
+@attribute [Authorize]
+
+<PageTitle>My account</PageTitle>
+
+<h3>My account</h3>
+
+<AuthorizeView>
+    <Authorized>
+        <p>Signed in as: <strong>@context.User.Identity?.Name</strong></p>
+        <p>Roles: @string.Join(", ", context.User.Claims.Where(c => c.Type == System.Security.Claims.ClaimTypes.Role).Select(c => c.Value))</p>
+        <form method="post" action="/auth/logout">
+            <AntiforgeryToken />
+            <button type="submit" class="btn btn-secondary">Sign out</button>
+        </form>
+    </Authorized>
+</AuthorizeView>

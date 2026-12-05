@@ -1,0 +1,38 @@
+﻿@page "/isolation"
+@attribute [Authorize]
+@using Microsoft.EntityFrameworkCore
+@using NFMS.Application.Abstractions
+@using NFMS.Infrastructure.Persistence
+@inject NfmsDbContext Db
+@inject ICurrentUser Me
+
+<PageTitle>Isolation check</PageTitle>
+
+<h3>Data isolation check</h3>
+
+<p>CountryId: <strong>@(Me.CountryId?.ToString() ?? "none")</strong></p>
+<p>TeamId: <strong>@(Me.TeamId?.ToString() ?? "none")</strong></p>
+
+<table class="table table-sm" style="max-width:520px">
+    <thead><tr><th>Table</th><th>Visible to me</th><th>In database</th></tr></thead>
+    <tbody>
+        <tr><td>Teams</td><td>@teamsVisible</td><td>@teamsAll</td></tr>
+        <tr><td>Players</td><td>@playersVisible</td><td>@playersAll</td></tr>
+    </tbody>
+</table>
+
+<p>Visible team names: @string.Join(", ", teamNames)</p>
+
+@code {
+    private int teamsVisible, teamsAll, playersVisible, playersAll;
+    private List<string> teamNames = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        teamNames = await Db.Teams.AsNoTracking().Select(t => t.Name).ToListAsync();
+        teamsVisible = teamNames.Count;
+        teamsAll = await Db.Teams.IgnoreQueryFilters().CountAsync();
+        playersVisible = await Db.Players.CountAsync();
+        playersAll = await Db.Players.IgnoreQueryFilters().CountAsync();
+    }
+}

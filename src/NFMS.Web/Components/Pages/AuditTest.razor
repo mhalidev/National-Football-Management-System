@@ -1,0 +1,50 @@
+﻿@page "/audit-test"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = NFMS.Domain.Common.Policies.CountryAdmin)]
+@using Microsoft.EntityFrameworkCore
+@using NFMS.Application.Abstractions
+@using NFMS.Domain.Common
+@using NFMS.Domain.Entities
+@using NFMS.Infrastructure.Persistence
+@inject IAuditService Audit
+@inject NfmsDbContext Db
+
+<PageTitle>Audit test</PageTitle>
+
+<h3>Audit log test</h3>
+
+<button class="btn btn-primary mb-3" @onclick="WriteTest">Write a test audit entry</button>
+
+<table class="table table-sm">
+    <thead><tr><th>Time (UTC)</th><th>User</th><th>Action</th><th>Entity</th><th>Details</th></tr></thead>
+    <tbody>
+        @foreach (var l in logs)
+        {
+            <tr>
+                <td>@l.CreatedAtUtc.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                <td>@l.UserId</td>
+                <td>@l.Action</td>
+                <td>@l.EntityType</td>
+                <td>@l.Details</td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private List<AuditLog> logs = new();
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task WriteTest()
+    {
+        await Audit.LogAsync(AuditActions.TeamApproved, "Team", Guid.NewGuid(),
+            new { note = "manual test" });
+        await Load();
+    }
+
+    private async Task Load() =>
+        logs = await Db.AuditLogs.AsNoTracking()
+            .OrderByDescending(l => l.CreatedAtUtc).Take(10).ToListAsync();
+}
+

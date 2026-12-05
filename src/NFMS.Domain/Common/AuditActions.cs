@@ -1,0 +1,21 @@
+﻿namespace NFMS.Domain.Common;
+
+public static class AuditActions
+{
+    public const string TeamRegistered = "TeamRegistered";
+    public const string TeamApproved = "TeamApproved";
+    public const string TeamRejected = "TeamRejected";
+    public const string TeamSuspended = "TeamSuspended";
+    public const string TeamRemoved = "TeamRemoved";
+
+    public const string PlayerAdded = "PlayerAdded";
+    public const string PlayerReleased = "PlayerReleased";
+
+    public const string InvitationSent = "InvitationSent";
+    public const string InvitationAccepted = "InvitationAccepted";
+    public const string InvitationDeclined = "InvitationDeclined";
+
+    public const string LineupLocked = "LineupLocked";
+    public const string MatchDataSubmitted = "MatchDataSubmitted";
+    public const string NotificationSent = "NotificationSent";
+}

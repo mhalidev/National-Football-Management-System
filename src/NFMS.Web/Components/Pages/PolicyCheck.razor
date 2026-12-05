@@ -1,0 +1,50 @@
+﻿@page "/policies"
+@attribute [Authorize]
+@using System.Security.Claims
+@using NFMS.Domain.Common
+@inject IAuthorizationService AuthorizationService
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Claims and policies</PageTitle>
+
+<h3>Claims and policies</h3>
+
+@if (user is not null)
+{
+    <h5>Your claims</h5>
+    <table class="table table-sm">
+        <thead><tr><th>Type</th><th>Value</th></tr></thead>
+        <tbody>
+            @foreach (var c in user.Claims)
+            {
+                <tr><td>@c.Type</td><td>@c.Value</td></tr>
+            }
+        </tbody>
+    </table>
+
+    <h5>Policy results</h5>
+    <table class="table table-sm">
+        <thead><tr><th>Policy</th><th>Result</th></tr></thead>
+        <tbody>
+            @foreach (var r in results)
+            {
+                <tr><td>@r.Key</td><td>@(r.Value ? "Allowed" : "Denied")</td></tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private ClaimsPrincipal? user;
+    private readonly List<KeyValuePair<string, bool>> results = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        user = (await AuthStateProvider.GetAuthenticationStateAsync()).User;
+        foreach (var name in Policies.All)
+        {
+            var outcome = await AuthorizationService.AuthorizeAsync(user, null, name);
+            results.Add(new(name, outcome.Succeeded));
+        }
+    }
+}

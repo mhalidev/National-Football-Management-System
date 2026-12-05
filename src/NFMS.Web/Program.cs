@@ -1,6 +1,15 @@
+﻿using NFMS.Infrastructure.Identity;
+using NFMS.Web.Auth;
+using NFMS.Infrastructure;
 using NFMS.Web.Components;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddCascadingAuthenticationState();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<NFMS.Application.Abstractions.ICurrentUser, NFMS.Web.Auth.CurrentUser>();
+
 
 // Add services to the container.
 builder.Services.AddRazorComponents()
@@ -18,10 +27,19 @@ if (!app.Environment.IsDevelopment())
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseHttpsRedirection();
 
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseAntiforgery();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
+app.MapAuthEndpoints();
+await IdentitySeeder.SeedAsync(app.Services, app.Configuration);
+
 app.Run();
+
+
+
+
