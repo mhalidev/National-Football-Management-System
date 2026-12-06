@@ -1,0 +1,23 @@
+﻿@page "/access-denied"
+
+<PageTitle>Access denied</PageTitle>
+
+<h3>Access denied</h3>
+
+<AuthorizeView>
+    <Authorized>
+        <div class="alert alert-warning">
+            You are signed in as <strong>@context.User.Identity?.Name</strong>, but this account
+            does not have permission to open that page.
+            Roles: @string.Join(", ", context.User.Claims.Where(c => c.Type == System.Security.Claims.ClaimTypes.Role).Select(c => c.Value))
+        </div>
+        <p><a href="/me">My account</a> | <a href="/policies">Policy check</a></p>
+        <form method="post" action="/auth/logout">
+            <AntiforgeryToken />
+            <button type="submit" class="btn btn-secondary">Sign out and use another account</button>
+        </form>
+    </Authorized>
+    <NotAuthorized>
+        <p>Please <a href="/login">sign in</a>.</p>
+    </NotAuthorized>
+</AuthorizeView>

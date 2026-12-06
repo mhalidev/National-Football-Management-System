@@ -11,4 +11,5 @@ public class Coach : BaseEntity, ITeamScoped
     public string FullName { get; set; } = default!;
     public CoachRole Role { get; set; }
     public CoachSpecialty Specialty { get; set; } = CoachSpecialty.None;
+    public bool IsActive { get; set; } = true;
 }

@@ -217,6 +217,9 @@ namespace NFMS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
 
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Role")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -400,6 +403,9 @@ namespace NFMS.Infrastructure.Persistence.Migrations
                     b.HasIndex("AwayTeamId");
 
                     b.HasIndex("HomeTeamId");
+
+                    b.HasIndex("InvitationId")
+                        .IsUnique();
 
                     b.HasIndex("Status", "MatchDateUtc");
 

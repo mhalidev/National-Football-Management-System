@@ -1,0 +1,226 @@
+﻿@page "/coach/reports"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = NFMS.Domain.Common.Policies.SpecialistCoach)]
+@using Microsoft.EntityFrameworkCore
+@using NFMS.Application.Abstractions
+@using NFMS.Application.Features.Reports
+@using NFMS.Domain.Enums
+@using NFMS.Infrastructure.Persistence
+@inject NfmsDbContext Db
+@inject IReportService ReportSvc
+@inject ICurrentUser Me
+
+<PageTitle>Player reports</PageTitle>
+
+<h3>Player reports</h3>
+
+@if (specialty is null)
+{
+    <div class="alert alert-warning">No active coach profile was found for your account.</div>
+}
+else
+{
+    <p>Your specialty: <strong>@specialty</strong>.
+       Report types you can submit: <strong>@string.Join(", ", allowedTypes)</strong>.
+       @if (onlyPosition is not null)
+       {
+           <span>You can see <strong>@onlyPosition</strong> players only.</span>
+       }
+    </p>
+
+    @if (teamStatus != TeamStatus.Active)
+    {
+        <div class="alert alert-warning">Your team is <strong>@teamStatus</strong>. Reports can only be submitted for Active teams.</div>
+    }
+
+    @if (message is not null)
+    {
+        <div class="alert @(isError ? "alert-danger" : "alert-success")">@message</div>
+    }
+
+    <h5 class="mt-3">Players you cover</h5>
+    <table class="table table-sm" style="max-width:520px">
+        <thead><tr><th>#</th><th>Name</th><th>Position</th></tr></thead>
+        <tbody>
+        @foreach (var p in players)
+        {
+            <tr><td>@p.ShirtNumber</td><td>@p.FullName</td><td>@p.Position</td></tr>
+        }
+        @if (players.Count == 0)
+        {
+            <tr><td colspan="3" class="text-muted">No players in your scope yet.</td></tr>
+        }
+        </tbody>
+    </table>
+
+    @if (teamStatus == TeamStatus.Active && players.Count > 0)
+    {
+        <h5 class="mt-4">New report</h5>
+        <div style="max-width:420px">
+            <div class="mb-2"><label class="form-label">Player</label>
+                <select class="form-select" @bind="playerId">
+                    <option value="@Guid.Empty">Select a player</option>
+                    @foreach (var p in players)
+                    {
+                        <option value="@p.Id">#@p.ShirtNumber @p.FullName</option>
+                    }
+                </select></div>
+
+            <div class="mb-2"><label class="form-label">Report type</label>
+                <select class="form-select" @bind="reportType">
+                    @foreach (var t in allowedTypes)
+                    {
+                        <option value="@t">@t</option>
+                    }
+                </select></div>
+
+            @if (reportType == ReportType.Performance)
+            {
+                <div class="mb-2"><label class="form-label">Rating (0 to 10)</label>
+                    <input class="form-control" type="number" min="0" max="10" step="0.1" @bind="rating" /></div>
+            }
+            @if (reportType == ReportType.Fitness)
+            {
+                <div class="mb-2"><label class="form-label">Fitness score (0 to 100)</label>
+                    <input class="form-control" type="number" min="0" max="100" @bind="fitnessScore" /></div>
+            }
+            @if (reportType == ReportType.Injury || reportType == ReportType.Medical)
+            {
+                <div class="mb-2"><label class="form-label">Injury status @(reportType == ReportType.Injury ? "(required)" : "(optional)")</label>
+                    <input class="form-control" maxlength="200" placeholder="e.g. Hamstring strain, out 2 weeks" @bind="injuryStatus" /></div>
+            }
+
+            <div class="mb-3"><label class="form-label">Summary</label>
+                <textarea class="form-control" rows="4" maxlength="2000" @bind="summary"></textarea></div>
+
+            <button class="btn btn-primary" @onclick="SubmitAsync" disabled="@busy">Submit report</button>
+        </div>
+    }
+
+    <h5 class="mt-4">Your recent reports</h5>
+    <table class="table table-sm align-middle">
+        <thead><tr><th>Date (UTC)</th><th>Player</th><th>Type</th><th>Result</th><th>Summary</th></tr></thead>
+        <tbody>
+        @foreach (var r in recent)
+        {
+            <tr>
+                <td>@r.CreatedAtUtc.ToString("yyyy-MM-dd HH:mm")</td>
+                <td>@r.Player</td>
+                <td>@r.Type</td>
+                <td>@(r.Rating is not null ? $"Rating {r.Rating}" : r.Fitness is not null ? $"Fitness {r.Fitness}" : r.Injury ?? "-")</td>
+                <td>@r.Summary</td>
+            </tr>
+        }
+        @if (recent.Count == 0)
+        {
+            <tr><td colspan="5" class="text-muted">You have not submitted any reports yet.</td></tr>
+        }
+        </tbody>
+    </table>
+}
+
+@code {
+    private record PlayerRow(Guid Id, string FullName, int ShirtNumber, PlayerPosition Position);
+    private record ReportRow(DateTime CreatedAtUtc, string Player, ReportType Type,
+        decimal? Rating, int? Fitness, string? Injury, string Summary);
+
+    private List<PlayerRow> players = new();
+    private List<ReportRow> recent = new();
+    private IReadOnlyList<ReportType> allowedTypes = Array.Empty<ReportType>();
+
+    private CoachSpecialty? specialty;
+    private PlayerPosition? onlyPosition;
+    private TeamStatus? teamStatus;
+    private Guid? coachId;
+
+    private string? message;
+    private bool isError, busy;
+
+    private Guid playerId = Guid.Empty;
+    private ReportType reportType;
+    private decimal? rating;
+    private int? fitnessScore;
+    private string? injuryStatus;
+    private string summary = "";
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        Db.ChangeTracker.Clear();
+
+        var uid = Me.UserId;
+        var teamId = Me.TeamId;
+
+        var coach = await Db.Coaches.AsNoTracking()
+            .Where(c => c.UserId == uid && c.IsActive)
+            .Select(c => new { c.Id, c.Specialty })
+            .FirstOrDefaultAsync();
+
+        if (coach is null) { specialty = null; return; }
+
+        coachId = coach.Id;
+        specialty = coach.Specialty;
+        allowedTypes = SpecialtyRules.AllowedTypes(coach.Specialty);
+        onlyPosition = SpecialtyRules.OnlyPosition(coach.Specialty);
+        if (!allowedTypes.Contains(reportType) && allowedTypes.Count > 0) reportType = allowedTypes[0];
+
+        teamStatus = await Db.Teams.AsNoTracking()
+            .Where(t => t.Id == teamId).Select(t => (TeamStatus?)t.Status).FirstOrDefaultAsync();
+
+        var q = Db.Players.AsNoTracking().Where(p => p.IsActive);
+        if (onlyPosition is not null)
+        {
+            var pos = onlyPosition.Value;
+            q = q.Where(p => p.Position == pos);
+        }
+        players = await q.OrderBy(p => p.ShirtNumber)
+            .Select(p => new PlayerRow(p.Id, p.FullName, p.ShirtNumber, p.Position)).ToListAsync();
+
+        var cid = coachId;
+        recent = await Db.PlayerReports.AsNoTracking()
+            .Where(r => r.CoachId == cid)
+            .OrderByDescending(r => r.CreatedAtUtc).Take(10)
+            .Select(r => new ReportRow(r.CreatedAtUtc, r.Player.FullName, r.Type,
+                r.Rating, r.FitnessScore, r.InjuryStatus, r.Summary))
+            .ToListAsync();
+    }
+
+    private async Task SubmitAsync()
+    {
+        busy = true;
+        try
+        {
+            if (playerId == Guid.Empty)
+            {
+                isError = true;
+                message = "Choose a player.";
+                return;
+            }
+
+            var result = await ReportSvc.SubmitAsync(new SubmitReportRequest(
+                playerId, reportType, rating, fitnessScore, injuryStatus, summary));
+
+            isError = !result.Succeeded;
+            message = result.Succeeded ? "Report submitted." : result.Error;
+
+            if (result.Succeeded)
+            {
+                rating = null;
+                fitnessScore = null;
+                injuryStatus = null;
+                summary = "";
+            }
+        }
+        catch (Exception)
+        {
+            isError = true;
+            message = "Something went wrong. Nothing was saved.";
+        }
+        finally
+        {
+            busy = false;
+            await LoadAsync();
+        }
+    }
+}

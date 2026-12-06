@@ -9,9 +9,13 @@
     <Authorized>
         <p>Signed in as: <strong>@context.User.Identity?.Name</strong></p>
         <p>Roles: @string.Join(", ", context.User.Claims.Where(c => c.Type == System.Security.Claims.ClaimTypes.Role).Select(c => c.Value))</p>
+        <AuthorizeView Roles="SpecialistCoach" Context="coachCtx"><p><a href="/coach/reports">Player reports</a></p></AuthorizeView>
+        <AuthorizeView Roles="HeadCoach" Context="headCtx"><p><a href="/coach/oversight">Coaching oversight</a></p></AuthorizeView>
         <form method="post" action="/auth/logout">
             <AntiforgeryToken />
             <button type="submit" class="btn btn-secondary">Sign out</button>
         </form>
     </Authorized>
 </AuthorizeView>
+
+

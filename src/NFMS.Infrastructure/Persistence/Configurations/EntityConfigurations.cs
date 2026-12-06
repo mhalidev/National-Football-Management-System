@@ -110,6 +110,7 @@ public class MatchConfig : IEntityTypeConfiguration<Match>
         b.HasIndex(x => new { x.CountryId, x.Status, x.MatchDateUtc });
         b.HasIndex(x => new { x.Status, x.MatchDateUtc });
         b.HasIndex(x => x.AssignedWorkerId);
+        b.HasIndex(x => x.InvitationId).IsUnique();
     }
 }
 
@@ -208,3 +209,4 @@ public class AuditLogConfig : IEntityTypeConfiguration<AuditLog>
         b.HasIndex(x => x.CreatedAtUtc);
     }
 }
+

@@ -1,0 +1,162 @@
+﻿@page "/coach/oversight"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = NFMS.Domain.Common.Policies.HeadCoach)]
+@using NFMS.Application.Abstractions
+@using NFMS.Application.Features.Oversight
+@using NFMS.Domain.Enums
+@inject IOversightService OversightSvc
+
+<PageTitle>Coaching oversight</PageTitle>
+
+<h3>Coaching oversight</h3>
+
+@if (data is null)
+{
+    <div class="alert alert-warning">No active Head Coach profile was found for your account.</div>
+}
+else
+{
+    <div class="row g-3 mb-4">
+        <div class="col-lg-6">
+            <h5>Coach activity</h5>
+            <table class="table table-sm">
+                <thead><tr><th>Coach</th><th>Specialty</th><th>Reports</th><th>Last report (UTC)</th></tr></thead>
+                <tbody>
+                @foreach (var a in data.CoachActivity)
+                {
+                    <tr>
+                        <td>@a.Coach</td>
+                        <td>@a.Specialty</td>
+                        <td>@a.Reports</td>
+                        <td>@(a.LastReportUtc?.ToString("yyyy-MM-dd HH:mm") ?? "never")</td>
+                    </tr>
+                }
+                @if (data.CoachActivity.Count == 0)
+                {
+                    <tr><td colspan="4" class="text-muted">No specialist coaches yet.</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <div class="col-lg-6">
+            <h5>Recent injury flags (60 days)</h5>
+            <table class="table table-sm">
+                <thead><tr><th>Player</th><th>Status</th><th>Reported (UTC)</th></tr></thead>
+                <tbody>
+                @foreach (var i in data.LatestInjuries)
+                {
+                    <tr><td>@i.Player</td><td>@i.InjuryStatus</td><td>@i.ReportedAtUtc.ToString("yyyy-MM-dd")</td></tr>
+                }
+                @if (data.LatestInjuries.Count == 0)
+                {
+                    <tr><td colspan="3" class="text-muted">No recent injury reports.</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <h5>All reports</h5>
+    <div class="row g-2 mb-2">
+        <div class="col-6 col-md-3">
+            <label class="form-label">Player</label>
+            <select class="form-select" @bind="playerFilter" @bind:after="ApplyAsync">
+                <option value="">All players</option>
+                @foreach (var p in data.Players) { <option value="@p.Id">@p.Name</option> }
+            </select>
+        </div>
+        <div class="col-6 col-md-3">
+            <label class="form-label">Coach</label>
+            <select class="form-select" @bind="coachFilter" @bind:after="ApplyAsync">
+                <option value="">All coaches</option>
+                @foreach (var c in data.Coaches) { <option value="@c.Id">@c.Name</option> }
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label">Type</label>
+            <select class="form-select" @bind="typeFilter" @bind:after="ApplyAsync">
+                <option value="">All</option>
+                @foreach (var t in Enum.GetValues<ReportType>()) { <option value="@t">@t</option> }
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label">From</label>
+            <input type="date" class="form-control" @bind="fromDate" @bind:after="ApplyAsync" />
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label">To</label>
+            <input type="date" class="form-control" @bind="toDate" @bind:after="ApplyAsync" />
+        </div>
+    </div>
+    <button class="btn btn-outline-secondary btn-sm mb-2" @onclick="ClearAsync">Clear filters</button>
+    <p class="text-muted">@data.Total report(s) found</p>
+
+    <table class="table table-sm align-middle">
+        <thead><tr><th>Date (UTC)</th><th>Player</th><th>Coach</th><th>Type</th><th>Result</th><th>Summary</th></tr></thead>
+        <tbody>
+        @foreach (var r in data.Rows)
+        {
+            <tr>
+                <td>@r.CreatedAtUtc.ToString("yyyy-MM-dd HH:mm")</td>
+                <td>@r.Player</td>
+                <td>@r.Coach <span class="text-muted">(@r.Specialty)</span></td>
+                <td>@r.Type</td>
+                <td>@(r.Rating is not null ? $"Rating {r.Rating}" : r.FitnessScore is not null ? $"Fitness {r.FitnessScore}" : r.InjuryStatus ?? "-")</td>
+                <td>@r.Summary</td>
+            </tr>
+        }
+        @if (data.Rows.Count == 0)
+        {
+            <tr><td colspan="6" class="text-muted">No reports match these filters.</td></tr>
+        }
+        </tbody>
+    </table>
+
+    @if (pages > 1)
+    {
+        <div class="d-flex align-items-center gap-2">
+            <button class="btn btn-outline-primary btn-sm" disabled="@(pageNo <= 1)" @onclick="PrevAsync">Previous</button>
+            <span>Page @(pageNo) of @(pages)</span>
+            <button class="btn btn-outline-primary btn-sm" disabled="@(pageNo >= pages)" @onclick="NextAsync">Next</button>
+        </div>
+    }
+}
+
+@code {
+    private const int PageSize = 15;
+
+    private OversightPage? data;
+    private string playerFilter = "", coachFilter = "", typeFilter = "";
+    private DateTime? fromDate, toDate;
+    private int pageNo = 1, pages = 1;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task ApplyAsync() { pageNo = 1; await LoadAsync(); }
+
+    private async Task ClearAsync()
+    {
+        playerFilter = coachFilter = typeFilter = "";
+        fromDate = toDate = null;
+        await ApplyAsync();
+    }
+
+    private async Task PrevAsync() { if (pageNo > 1) { pageNo--; await LoadAsync(); } }
+    private async Task NextAsync() { if (pageNo < pages) { pageNo++; await LoadAsync(); } }
+
+    private async Task LoadAsync()
+    {
+        Guid? player = Guid.TryParse(playerFilter, out var p) ? p : null;
+        Guid? coach = Guid.TryParse(coachFilter, out var c) ? c : null;
+        ReportType? type = Enum.TryParse<ReportType>(typeFilter, out var t) ? t : null;
+        DateTime? from = fromDate is null ? null : DateTime.SpecifyKind(fromDate.Value.Date, DateTimeKind.Utc);
+        DateTime? to = toDate is null ? null : DateTime.SpecifyKind(toDate.Value.Date.AddDays(1), DateTimeKind.Utc);
+
+        data = await OversightSvc.GetAsync(new OversightFilter(player, coach, type, from, to, pageNo, PageSize));
+        if (data is not null)
+        {
+            pages = Math.Max(1, (data.Total + PageSize - 1) / PageSize);
+            pageNo = Math.Clamp(pageNo, 1, pages);
+        }
+    }
+}

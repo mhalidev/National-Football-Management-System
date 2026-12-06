@@ -1,0 +1,174 @@
+﻿@page "/my-team/coaches"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = NFMS.Domain.Common.Policies.TeamOwner)]
+@using Microsoft.EntityFrameworkCore
+@using NFMS.Application.Abstractions
+@using NFMS.Application.Features.Coaches
+@using NFMS.Domain.Enums
+@using NFMS.Infrastructure.Persistence
+@inject NfmsDbContext Db
+@inject ICoachService CoachSvc
+@inject ICurrentUser Me
+
+<PageTitle>Coaching staff</PageTitle>
+
+<h3>Coaching staff</h3>
+<p><a href="/my-team">Back to my team</a></p>
+
+@if (teamStatus is not null && teamStatus != TeamStatus.Active)
+{
+    <div class="alert alert-warning">
+        Your team is <strong>@teamStatus</strong>. Only Active teams can change coaching staff.
+    </div>
+}
+
+@if (message is not null)
+{
+    <div class="alert @(isError ? "alert-danger" : "alert-success")">@message</div>
+}
+
+@if (confirmId is not null)
+{
+    <div class="alert alert-warning">
+        <strong>Remove @confirmName?</strong> Their login will be disabled. Their past reports stay on record.
+        <div class="mt-2" style="max-width:420px">
+            <input class="form-control mb-2" placeholder="Reason (optional)" maxlength="300" @bind="reason" />
+            <button class="btn btn-danger btn-sm me-2" @onclick="ConfirmRemoveAsync">Remove</button>
+            <button class="btn btn-secondary btn-sm" @onclick="CancelRemove">Cancel</button>
+        </div>
+    </div>
+}
+
+<table class="table table-sm align-middle">
+    <thead><tr><th>Name</th><th>Role</th><th>Specialty</th><th>Login email</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var c in rows)
+    {
+        <tr>
+            <td>@c.FullName</td>
+            <td>@c.Role</td>
+            <td>@(c.Specialty == CoachSpecialty.None ? "-" : c.Specialty.ToString())</td>
+            <td>@c.Email</td>
+            <td>
+                @if (teamStatus == TeamStatus.Active)
+                {
+                    <button class="btn btn-outline-danger btn-sm" @onclick="() => AskRemove(c)">Remove</button>
+                }
+            </td>
+        </tr>
+    }
+    @if (rows.Count == 0)
+    {
+        <tr><td colspan="5" class="text-muted">No coaches yet.</td></tr>
+    }
+    </tbody>
+</table>
+
+@if (teamStatus == TeamStatus.Active)
+{
+    <h5 class="mt-4">Add coach</h5>
+    <div style="max-width:420px">
+        <div class="mb-2"><label class="form-label">Full name</label>
+            <input class="form-control" maxlength="150" @bind="fullName" /></div>
+        <div class="mb-2"><label class="form-label">Login email</label>
+            <input class="form-control" type="email" @bind="email" /></div>
+        <div class="mb-2"><label class="form-label">Initial password</label>
+            <input class="form-control" type="password" @bind="password" />
+            <div class="form-text">8+ characters with upper, lower, digit and symbol. Share it privately.</div></div>
+        <div class="mb-2"><label class="form-label">Role</label>
+            <select class="form-select" @bind="role">
+                @foreach (var r in Enum.GetValues<CoachRole>())
+                {
+                    <option value="@r">@r</option>
+                }
+            </select></div>
+        @if (role == CoachRole.Specialist)
+        {
+            <div class="mb-3"><label class="form-label">Specialty</label>
+                <select class="form-select" @bind="specialty">
+                    @foreach (var s in Enum.GetValues<CoachSpecialty>().Where(s => s != CoachSpecialty.None))
+                    {
+                        <option value="@s">@s</option>
+                    }
+                </select></div>
+        }
+        <button class="btn btn-primary" @onclick="AddAsync" disabled="@busy">Add coach</button>
+    </div>
+}
+
+@code {
+    private record Row(Guid Id, string FullName, CoachRole Role, CoachSpecialty Specialty, string? Email);
+
+    private List<Row> rows = new();
+    private TeamStatus? teamStatus;
+    private string? message;
+    private bool isError, busy;
+
+    private string fullName = "", email = "", password = "";
+    private CoachRole role = CoachRole.Specialist;
+    private CoachSpecialty specialty = CoachSpecialty.Fitness;
+
+    private Guid? confirmId;
+    private string? confirmName, reason;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        Db.ChangeTracker.Clear();
+
+        var id = Me.TeamId;
+        teamStatus = await Db.Teams.AsNoTracking()
+            .Where(t => t.Id == id).Select(t => (TeamStatus?)t.Status).FirstOrDefaultAsync();
+
+        // The Step 6 team filter already limits Coaches to this team.
+        rows = await (
+            from c in Db.Coaches.AsNoTracking()
+            where c.IsActive
+            join u in Db.Users.AsNoTracking() on c.UserId equals u.Id into us
+            from u in us.DefaultIfEmpty()
+            orderby c.Role, c.FullName
+            select new Row(c.Id, c.FullName, c.Role, c.Specialty, u != null ? u.Email : null)
+        ).ToListAsync();
+    }
+
+    private async Task AddAsync()
+    {
+        busy = true;
+        try
+        {
+            var result = await CoachSvc.AddCoachAsync(
+                new AddCoachRequest(fullName, email, password, role, specialty));
+
+            isError = !result.Succeeded;
+            message = result.Succeeded ? $"{fullName.Trim()} added." : string.Join(" ", result.Errors);
+            if (result.Succeeded) fullName = email = password = "";
+        }
+        catch (Exception)
+        {
+            isError = true;
+            message = "Something went wrong. Nothing was saved.";
+        }
+        finally
+        {
+            busy = false;
+            await LoadAsync();
+        }
+    }
+
+    private void AskRemove(Row c) { confirmId = c.Id; confirmName = c.FullName; reason = null; }
+    private void CancelRemove() { confirmId = null; confirmName = null; reason = null; }
+
+    private async Task ConfirmRemoveAsync()
+    {
+        if (confirmId is null) return;
+        var id = confirmId.Value;
+        var why = reason;
+        CancelRemove();
+
+        var result = await CoachSvc.RemoveCoachAsync(id, why);
+        isError = !result.Succeeded;
+        message = result.Succeeded ? "Coach removed." : string.Join(" ", result.Errors);
+        await LoadAsync();
+    }
+}

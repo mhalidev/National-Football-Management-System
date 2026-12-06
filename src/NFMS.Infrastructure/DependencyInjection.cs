@@ -26,7 +26,7 @@ public static class DependencyInjection
             o.ApplicationCookie?.Configure(c =>
             {
                 c.LoginPath = "/login";
-                c.AccessDeniedPath = "/login";
+                c.AccessDeniedPath = "/access-denied";
                 c.Cookie.HttpOnly = true;
                 c.SlidingExpiration = true;
                 c.ExpireTimeSpan = TimeSpan.FromHours(8);
@@ -46,6 +46,9 @@ public static class DependencyInjection
         .AddDefaultTokenProviders();
 
         services.AddNfmsAuthorization();
+        services.AddScoped<NFMS.Application.Abstractions.IOversightService, NFMS.Infrastructure.Services.OversightService>();
+        services.AddScoped<NFMS.Application.Abstractions.IReportService, NFMS.Infrastructure.Services.ReportService>();
+        services.AddScoped<NFMS.Application.Abstractions.ICoachService, NFMS.Infrastructure.Services.CoachService>();
         services.AddScoped<NFMS.Application.Abstractions.IInvitationService, NFMS.Infrastructure.Services.InvitationService>();
         services.AddScoped<NFMS.Application.Abstractions.IRosterService, NFMS.Infrastructure.Services.RosterService>();
         services.AddScoped<NFMS.Application.Abstractions.ITeamApprovalService, NFMS.Infrastructure.Services.TeamApprovalService>();
@@ -55,6 +58,10 @@ public static class DependencyInjection
         return services;
     }
 }
+
+
+
+
 
 
 

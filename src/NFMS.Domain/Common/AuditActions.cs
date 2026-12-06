@@ -11,6 +11,8 @@ public static class AuditActions
 
     public const string PlayerAdded = "PlayerAdded";
     public const string PlayerReleased = "PlayerReleased";
+    public const string CoachAdded = "CoachAdded";
+    public const string CoachRemoved = "CoachRemoved";
 
     public const string InvitationSent = "InvitationSent";
     public const string InvitationAccepted = "InvitationAccepted";
@@ -19,7 +21,10 @@ public static class AuditActions
     public const string LineupLocked = "LineupLocked";
     public const string MatchDataSubmitted = "MatchDataSubmitted";
     public const string NotificationSent = "NotificationSent";
+    public const string ReportSubmitted = "ReportSubmitted";
     public const string FixtureCreated = "FixtureCreated";
 }
+
+
 
 
