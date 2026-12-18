@@ -1,0 +1,163 @@
+﻿@page "/admin/workers"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = NFMS.Domain.Common.Policies.CountryAdmin)]
+@using Microsoft.EntityFrameworkCore
+@using NFMS.Application.Abstractions
+@using NFMS.Application.Features.Workers
+@using NFMS.Domain.Enums
+@using NFMS.Infrastructure.Persistence
+@inject NfmsDbContext Db
+@inject IWorkerAdminService WorkerSvc
+
+<PageTitle>Match data workers</PageTitle>
+
+<h3>Match data workers</h3>
+<p><a href="/admin/dashboard">Back to dashboard</a> | <a href="/admin/matches">Match directory</a></p>
+
+@if (message is not null)
+{
+    <div class="alert @(isError ? "alert-danger" : "alert-success")">@message</div>
+}
+
+<h5>Workers</h5>
+<table class="table table-sm" style="max-width:640px">
+    <thead><tr><th>Name</th><th>Login email</th></tr></thead>
+    <tbody>
+    @foreach (var w in workers)
+    {
+        <tr><td>@w.FullName</td><td>@w.Email</td></tr>
+    }
+    @if (workers.Count == 0)
+    {
+        <tr><td colspan="2" class="text-muted">No workers yet.</td></tr>
+    }
+    </tbody>
+</table>
+
+<h5 class="mt-4">Add worker</h5>
+<div style="max-width:420px">
+    <div class="mb-2"><label class="form-label">Full name</label>
+        <input class="form-control" maxlength="150" @bind="fullName" /></div>
+    <div class="mb-2"><label class="form-label">Login email</label>
+        <input class="form-control" type="email" @bind="email" /></div>
+    <div class="mb-3"><label class="form-label">Initial password</label>
+        <input class="form-control" type="password" @bind="password" />
+        <div class="form-text">8+ characters with upper, lower, digit and symbol.</div></div>
+    <button class="btn btn-primary" @onclick="AddAsync" disabled="@busy">Add worker</button>
+</div>
+
+<h5 class="mt-4">Assign workers to matches</h5>
+<p class="text-muted">Scheduled and awaiting-data matches. A worker can enter results only while the match is awaiting data.</p>
+<table class="table table-sm align-middle">
+    <thead><tr><th>Match</th><th>Kickoff (UTC)</th><th>Status</th><th>Assigned worker</th><th>Assign</th></tr></thead>
+    <tbody>
+    @foreach (var m in matches)
+    {
+        <tr>
+            <td>@m.Home vs @m.Away</td>
+            <td>@m.When.ToString("yyyy-MM-dd HH:mm")</td>
+            <td>@m.Status</td>
+            <td>@(m.WorkerName ?? "-")</td>
+            <td class="text-nowrap">
+                <select class="form-select form-select-sm d-inline-block" style="width:180px"
+                        value="@Chosen(m.Id)" @onchange="e => Choose(m.Id, e.Value?.ToString())">
+                    <option value="@Guid.Empty">Select worker</option>
+                    @foreach (var w in workers)
+                    {
+                        <option value="@w.Id">@w.FullName</option>
+                    }
+                </select>
+                <button class="btn btn-outline-primary btn-sm" @onclick="() => AssignAsync(m.Id)">Assign</button>
+            </td>
+        </tr>
+    }
+    @if (matches.Count == 0)
+    {
+        <tr><td colspan="5" class="text-muted">No matches to assign.</td></tr>
+    }
+    </tbody>
+</table>
+
+@code {
+    private record WorkerRow(Guid Id, string FullName, string? Email);
+    private record MatchRow(Guid Id, string Home, string Away, DateTime When, MatchStatus Status, string? WorkerName);
+
+    private List<WorkerRow> workers = new();
+    private List<MatchRow> matches = new();
+    private Dictionary<Guid, Guid> chosen = new();
+
+    private string fullName = "", email = "", password = "";
+    private string? message;
+    private bool isError, busy;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        Db.ChangeTracker.Clear();
+
+        // The Step 6 country filter limits everything below to this admin's country.
+        workers = await (
+            from w in Db.MatchDataWorkers.AsNoTracking()
+            where w.IsActive
+            join u in Db.Users.AsNoTracking() on w.UserId equals u.Id into us
+            from u in us.DefaultIfEmpty()
+            orderby w.FullName
+            select new WorkerRow(w.Id, w.FullName, u != null ? u.Email : null)
+        ).ToListAsync();
+
+        var list = await Db.Matches.AsNoTracking()
+            .Where(m => m.Status == MatchStatus.Scheduled || m.Status == MatchStatus.PendingData)
+            .OrderBy(m => m.MatchDateUtc)
+            .Select(m => new
+            {
+                m.Id, Home = m.HomeTeam.Name, Away = m.AwayTeam.Name, m.MatchDateUtc, m.Status,
+                WorkerName = m.AssignedWorker != null ? m.AssignedWorker.FullName : null
+            })
+            .ToListAsync();
+        matches = list.Select(m => new MatchRow(m.Id, m.Home, m.Away, m.MatchDateUtc, m.Status, m.WorkerName)).ToList();
+    }
+
+    private Guid Chosen(Guid matchId) => chosen.TryGetValue(matchId, out var id) ? id : Guid.Empty;
+
+    private void Choose(Guid matchId, string? value) =>
+        chosen[matchId] = Guid.TryParse(value, out var id) ? id : Guid.Empty;
+
+    private async Task AddAsync()
+    {
+        busy = true;
+        try
+        {
+            var result = await WorkerSvc.AddWorkerAsync(new AddWorkerRequest(fullName, email, password));
+            isError = !result.Succeeded;
+            message = result.Succeeded ? $"{fullName.Trim()} added." : string.Join(" ", result.Errors);
+            if (result.Succeeded) fullName = email = password = "";
+        }
+        catch (Exception)
+        {
+            isError = true;
+            message = "Something went wrong. Nothing was saved.";
+        }
+        finally
+        {
+            busy = false;
+            await LoadAsync();
+        }
+    }
+
+    private async Task AssignAsync(Guid matchId)
+    {
+        var workerId = Chosen(matchId);
+        if (workerId == Guid.Empty)
+        {
+            isError = true;
+            message = "Choose a worker first.";
+            return;
+        }
+
+        var result = await WorkerSvc.AssignAsync(matchId, workerId);
+        isError = !result.Succeeded;
+        message = result.Succeeded ? "Worker assigned." : string.Join(" ", result.Errors);
+        await LoadAsync();
+    }
+}

@@ -1,7 +1,18 @@
 ﻿@page "/"
 
-<PageTitle>Home</PageTitle>
+<PageTitle>National Football Management System</PageTitle>
 
-<h1>Hello, world!</h1>
+<h1>National Football Management System</h1>
+<p class="lead">Fixtures, results and club operations for national football.</p>
 
-Welcome to your new app.
+<div class="d-flex gap-2 mb-4">
+    <a class="btn btn-primary" href="/fixtures">Upcoming fixtures</a>
+    <a class="btn btn-outline-primary" href="/results">Match results</a>
+</div>
+
+<AuthorizeView>
+    <Authorized><a href="/me">My account</a></Authorized>
+    <NotAuthorized>
+        <a href="/login">Sign in</a> | <a href="/register-team">Register your club</a>
+    </NotAuthorized>
+</AuthorizeView>

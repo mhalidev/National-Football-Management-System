@@ -1,0 +1,267 @@
+﻿@page "/worker/entry/{MatchId:guid}"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = NFMS.Domain.Common.Policies.MatchDataWorker)]
+@using NFMS.Application.Abstractions
+@using NFMS.Application.Features.MatchResults
+@using NFMS.Domain.Enums
+@inject IMatchResultService ResultSvc
+
+<PageTitle>Enter match result</PageTitle>
+
+<h3>Enter match result</h3>
+<p><a href="/worker/matches">Back to my matches</a></p>
+
+@if (loading)
+{
+    <p>Loading...</p>
+}
+else if (entry is null)
+{
+    <div class="alert alert-warning">This match was not found among your assignments.</div>
+}
+else
+{
+    <h5>@entry.Home vs @entry.Away</h5>
+    <p class="text-muted">@entry.MatchDateUtc.ToString("yyyy-MM-dd HH:mm") UTC | @entry.Venue | Status: <strong>@entry.Status</strong></p>
+
+    @if (message is not null)
+    {
+        <div class="alert @(isError ? "alert-danger" : "alert-success")">@message</div>
+    }
+
+    @if (done)
+    {
+        <div class="alert alert-success">The result is submitted and final. The match is now Completed.</div>
+    }
+    else if (entry.Status != MatchStatus.PendingData)
+    {
+        <div class="alert alert-info">Results can only be entered while the match is awaiting data. It is currently @entry.Status.</div>
+    }
+    else
+    {
+        <h5 class="mt-3">Final score</h5>
+        <div class="d-flex align-items-center gap-2 mb-3" style="max-width:520px">
+            <span class="flex-fill text-end">@entry.Home</span>
+            <input class="form-control" style="width:80px" type="number" min="0" max="30" @bind="homeScore" />
+            <span>-</span>
+            <input class="form-control" style="width:80px" type="number" min="0" max="30" @bind="awayScore" />
+            <span class="flex-fill">@entry.Away</span>
+        </div>
+
+        <h5>Events</h5>
+        <p class="text-muted">
+            Goals listed: @entry.Home @GoalsFor(entry.HomeTeamId) of @homeScore,
+            @entry.Away @GoalsFor(entry.AwayTeamId) of @awayScore.
+            Goal events must equal the score.
+        </p>
+
+        @foreach (var ev in events)
+        {
+            <div class="border rounded p-2 mb-2">
+                <div class="row g-2 align-items-end">
+                    <div class="col-6 col-md-2">
+                        <label class="form-label">Event</label>
+                        <select class="form-select form-select-sm" @bind="ev.Type" @bind:after="() => ClearPlayers(ev)">
+                            @foreach (var t in Enum.GetValues<MatchEventType>())
+                            {
+                                <option value="@t">@TypeLabel(t)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label">Team</label>
+                        <select class="form-select form-select-sm" @bind="ev.TeamId" @bind:after="() => ClearPlayers(ev)">
+                            <option value="@entry.HomeTeamId">@entry.Home</option>
+                            <option value="@entry.AwayTeamId">@entry.Away</option>
+                        </select>
+                    </div>
+                    <div class="col-4 col-md-1">
+                        <label class="form-label">Minute</label>
+                        <input class="form-control form-control-sm" type="number" min="1" max="130" @bind="ev.Minute" />
+                    </div>
+                    <div class="col-8 col-md-3">
+                        <label class="form-label">@FirstLabel(ev.Type)</label>
+                        <select class="form-select form-select-sm" @bind="ev.PlayerId">
+                            <option value="@Guid.Empty">Select player</option>
+                            @foreach (var p in FirstOptions(ev))
+                            {
+                                <option value="@p.Id">#@p.Shirt @p.Name@(p.Active ? "" : " (released)")</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-8 col-md-3">
+                        @if (ev.Type == MatchEventType.Goal || ev.Type == MatchEventType.Substitution)
+                        {
+                            <label class="form-label">@(ev.Type == MatchEventType.Goal ? "Assist (optional)" : "Player coming on")</label>
+                            <select class="form-select form-select-sm" @bind="ev.RelatedPlayerId">
+                                <option value="@Guid.Empty">@(ev.Type == MatchEventType.Goal ? "No assist" : "Select player")</option>
+                                @foreach (var p in SecondOptions(ev))
+                                {
+                                    <option value="@p.Id">#@p.Shirt @p.Name@(p.Active ? "" : " (released)")</option>
+                                }
+                            </select>
+                        }
+                    </div>
+                    <div class="col-4 col-md-1">
+                        <button class="btn btn-outline-danger btn-sm" @onclick="() => RemoveEvent(ev)">Remove</button>
+                    </div>
+                </div>
+            </div>
+        }
+
+        <button class="btn btn-outline-secondary btn-sm mb-4" @onclick="AddEvent">Add event</button>
+
+        @if (!confirming)
+        {
+            <div>
+                <button class="btn btn-success" @onclick="() => confirming = true" disabled="@busy">Review and submit</button>
+            </div>
+        }
+        else
+        {
+            <div class="alert alert-warning" style="max-width:520px">
+                <strong>Submit @entry.Home @homeScore - @awayScore @entry.Away?</strong>
+                <div>This is final and cannot be changed.</div>
+                <div class="mt-2">
+                    <button class="btn btn-danger btn-sm me-2" @onclick="SubmitAsync" disabled="@busy">Submit final result</button>
+                    <button class="btn btn-secondary btn-sm" @onclick="() => confirming = false">Cancel</button>
+                </div>
+            </div>
+        }
+    }
+}
+
+@code {
+    [Parameter] public Guid MatchId { get; set; }
+
+    private class EventRow
+    {
+        public MatchEventType Type = MatchEventType.Goal;
+        public Guid TeamId;
+        public int Minute = 1;
+        public Guid PlayerId;
+        public Guid RelatedPlayerId;
+    }
+
+    private EntryMatch? entry;
+    private readonly List<EventRow> events = new();
+    private int homeScore, awayScore;
+    private bool loading = true, busy, isError, confirming, done;
+    private string? message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        entry = await ResultSvc.GetEntryAsync(MatchId);
+        loading = false;
+    }
+
+    private IEnumerable<EntryPlayer> PlayersOf(Guid teamId) =>
+        entry is null ? Enumerable.Empty<EntryPlayer>() : entry.Players.Where(p => p.TeamId == teamId);
+
+    private int GoalsFor(Guid teamId) =>
+        events.Count(e => e.Type == MatchEventType.Goal && e.TeamId == teamId);
+
+    // A team's lineup only restricts substitutions when it is locked AND has starters.
+    private bool UsesLineup(Guid teamId) =>
+        entry is not null
+        && entry.LineupTeamIds.Contains(teamId)
+        && entry.Players.Any(p => p.TeamId == teamId && p.Role == LineupRole.Starter);
+
+    // Starters, plus earlier substitutes, minus players already taken off.
+    private HashSet<Guid> OnPitch(EventRow current)
+    {
+        var set = PlayersOf(current.TeamId)
+            .Where(p => p.Role == LineupRole.Starter)
+            .Select(p => p.Id).ToHashSet();
+
+        foreach (var s in events
+            .Where(e => e != current && e.Type == MatchEventType.Substitution
+                        && e.TeamId == current.TeamId && e.Minute <= current.Minute)
+            .OrderBy(e => e.Minute))
+        {
+            set.Remove(s.PlayerId);
+            if (s.RelatedPlayerId != Guid.Empty) set.Add(s.RelatedPlayerId);
+        }
+        return set;
+    }
+
+    // Scorer, carded player, or "player going off".
+    private List<EntryPlayer> FirstOptions(EventRow ev)
+    {
+        var all = PlayersOf(ev.TeamId).ToList();
+        if (ev.Type != MatchEventType.Substitution || !UsesLineup(ev.TeamId)) return all;
+
+        var onPitch = OnPitch(ev);
+        return all.Where(p => onPitch.Contains(p.Id)).ToList();
+    }
+
+    // Assist, or "player coming on" (unused bench players only).
+    private List<EntryPlayer> SecondOptions(EventRow ev)
+    {
+        var all = PlayersOf(ev.TeamId).ToList();
+        if (ev.Type != MatchEventType.Substitution || !UsesLineup(ev.TeamId)) return all;
+
+        var alreadyOn = events
+            .Where(e => e != ev && e.Type == MatchEventType.Substitution && e.TeamId == ev.TeamId)
+            .Select(e => e.RelatedPlayerId).ToHashSet();
+
+        return all.Where(p => p.Role == LineupRole.Bench && !alreadyOn.Contains(p.Id)).ToList();
+    }
+
+    private void AddEvent()
+    {
+        if (entry is null) return;
+        events.Add(new EventRow { TeamId = entry.HomeTeamId });
+        confirming = false;
+    }
+
+    private void RemoveEvent(EventRow ev) { events.Remove(ev); confirming = false; }
+
+    private void ClearPlayers(EventRow ev) { ev.PlayerId = Guid.Empty; ev.RelatedPlayerId = Guid.Empty; }
+
+    private static string TypeLabel(MatchEventType t) => t switch
+    {
+        MatchEventType.Goal => "Goal",
+        MatchEventType.YellowCard => "Yellow card",
+        MatchEventType.RedCard => "Red card",
+        _ => "Substitution"
+    };
+
+    private static string FirstLabel(MatchEventType t) => t switch
+    {
+        MatchEventType.Goal => "Scorer",
+        MatchEventType.Substitution => "Player going off",
+        _ => "Player"
+    };
+
+    private async Task SubmitAsync()
+    {
+        if (entry is null) return;
+        busy = true;
+        try
+        {
+            var inputs = events.Select(e => new MatchEventInput(
+                e.Type, e.TeamId, e.Minute, e.PlayerId,
+                (e.Type == MatchEventType.Goal || e.Type == MatchEventType.Substitution) && e.RelatedPlayerId != Guid.Empty
+                    ? e.RelatedPlayerId : null)).ToList();
+
+            var result = await ResultSvc.SubmitAsync(
+                new SubmitMatchResultRequest(entry.MatchId, homeScore, awayScore, inputs));
+
+            isError = !result.Succeeded;
+            message = result.Succeeded ? null : result.Error;
+            done = result.Succeeded;
+            if (!result.Succeeded) confirming = false;
+        }
+        catch (Exception)
+        {
+            isError = true;
+            message = "Something went wrong. Nothing was saved.";
+            confirming = false;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

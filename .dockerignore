@@ -1,0 +1,12 @@
+﻿bin/
+obj/
+.git/
+.vs/
+logs/
+backups/
+.env
+tests/
+**/bin/
+**/obj/
+.vs/
+*.user

@@ -23,7 +23,12 @@ public static class AuditActions
     public const string NotificationSent = "NotificationSent";
     public const string ReportSubmitted = "ReportSubmitted";
     public const string FixtureCreated = "FixtureCreated";
+    public const string MatchStateChanged = "MatchStateChanged";
+    public const string WorkerAdded = "WorkerAdded";
+    public const string WorkerAssigned = "WorkerAssigned";
 }
+
+
 
 
 

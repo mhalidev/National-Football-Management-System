@@ -10,12 +10,19 @@
         <p>Signed in as: <strong>@context.User.Identity?.Name</strong></p>
         <p>Roles: @string.Join(", ", context.User.Claims.Where(c => c.Type == System.Security.Claims.ClaimTypes.Role).Select(c => c.Value))</p>
         <AuthorizeView Roles="SpecialistCoach" Context="coachCtx"><p><a href="/coach/reports">Player reports</a></p></AuthorizeView>
-        <AuthorizeView Roles="HeadCoach" Context="headCtx"><p><a href="/coach/oversight">Coaching oversight</a></p></AuthorizeView>
+        <AuthorizeView Roles="HeadCoach" Context="headCtx"><p><a href="/coach/oversight">Coaching oversight</a> | <a href="/coach/lineup">Lineup builder</a></p></AuthorizeView>
+        <AuthorizeView Roles="MatchDataWorker" Context="workerCtx"><p><a href="/worker/matches">My assigned matches</a></p></AuthorizeView>
+        <p><a href="/notifications">Notifications</a> | <a href="/fixtures">Fixtures</a> | <a href="/results">Results</a></p>
+        <AuthorizeView Roles="Player" Context="playerCtx"><p><a href="/player/reports">My reports</a></p></AuthorizeView>
+        <AuthorizeView Roles="HeadCoach,SpecialistCoach" Context="notifyCtx"><p><a href="/coach/notify">Send alert to players</a></p></AuthorizeView>
         <form method="post" action="/auth/logout">
             <AntiforgeryToken />
             <button type="submit" class="btn btn-secondary">Sign out</button>
         </form>
     </Authorized>
 </AuthorizeView>
+
+
+
 
 

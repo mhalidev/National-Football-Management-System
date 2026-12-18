@@ -2,8 +2,11 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using NFMS.Application.Abstractions;
+using NFMS.Infrastructure.BackgroundJobs;
 using NFMS.Infrastructure.Identity;
 using NFMS.Infrastructure.Persistence;
+using NFMS.Infrastructure.Services;
 
 namespace NFMS.Infrastructure;
 
@@ -15,7 +18,20 @@ public static class DependencyInjection
         var connectionString = configuration.GetConnectionString("DefaultConnection")
             ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
 
-        services.AddDbContext<NfmsDbContext>(options => options.UseNpgsql(connectionString));
+        // Cache: Redis when configured, in-memory otherwise.
+        var redis = configuration["Redis:ConnectionString"];
+        if (!string.IsNullOrWhiteSpace(redis))
+            services.AddStackExchangeRedisCache(o => { o.Configuration = redis; o.InstanceName = "nfms:"; });
+        else
+            services.AddDistributedMemoryCache();
+
+        services.AddSingleton<PublicCache>();
+        services.AddSingleton<PublicCacheInterceptor>();
+        services.AddSingleton<INotificationBroadcaster, NotificationBroadcaster>();
+
+        services.AddDbContext<NfmsDbContext>((sp, options) =>
+            options.UseNpgsql(connectionString)
+                   .AddInterceptors(sp.GetRequiredService<PublicCacheInterceptor>()));
 
         services.AddAuthentication(options =>
         {
@@ -46,26 +62,31 @@ public static class DependencyInjection
         .AddDefaultTokenProviders();
 
         services.AddNfmsAuthorization();
-        services.AddScoped<NFMS.Application.Abstractions.IOversightService, NFMS.Infrastructure.Services.OversightService>();
-        services.AddScoped<NFMS.Application.Abstractions.IReportService, NFMS.Infrastructure.Services.ReportService>();
-        services.AddScoped<NFMS.Application.Abstractions.ICoachService, NFMS.Infrastructure.Services.CoachService>();
-        services.AddScoped<NFMS.Application.Abstractions.IInvitationService, NFMS.Infrastructure.Services.InvitationService>();
-        services.AddScoped<NFMS.Application.Abstractions.IRosterService, NFMS.Infrastructure.Services.RosterService>();
-        services.AddScoped<NFMS.Application.Abstractions.ITeamApprovalService, NFMS.Infrastructure.Services.TeamApprovalService>();
-        services.AddScoped<NFMS.Application.Abstractions.IDashboardService, NFMS.Infrastructure.Services.DashboardService>();
-        services.AddScoped<NFMS.Application.Abstractions.ITeamRegistrationService, NFMS.Infrastructure.Services.TeamRegistrationService>();
-        services.AddScoped<NFMS.Application.Abstractions.IAuditService, NFMS.Infrastructure.Services.AuditService>();
+
+        services.AddScoped<IAuditService, AuditService>();
+        services.AddScoped<ITeamRegistrationService, TeamRegistrationService>();
+        services.AddScoped<IDashboardService, DashboardService>();
+        services.AddScoped<ITeamApprovalService, TeamApprovalService>();
+        services.AddScoped<IRosterService, RosterService>();
+        services.AddScoped<IInvitationService, InvitationService>();
+        services.AddScoped<ICoachService, CoachService>();
+        services.AddScoped<IReportService, ReportService>();
+        services.AddScoped<IOversightService, OversightService>();
+        services.AddScoped<ILineupService, LineupService>();
+        services.AddScoped<IMatchResultService, MatchResultService>();
+        services.AddScoped<IWorkerAdminService, WorkerAdminService>();
+        services.AddScoped<IMatchLifecycleService, MatchLifecycleService>();
+        services.AddScoped<INotificationService, NotificationService>();
+        services.AddScoped<IPublicService, PublicService>();
+
+        var jobsEnabled = configuration.GetValue("Jobs:Enabled", true);
+        services.AddSingleton(new NFMS.Infrastructure.BackgroundJobs.WorkerHeartbeat { Enabled = jobsEnabled });
+        services.AddHealthChecks()
+            .AddCheck<NFMS.Infrastructure.Health.DatabaseHealthCheck>("database")
+            .AddCheck<NFMS.Infrastructure.Health.CacheHealthCheck>("cache")
+            .AddCheck<NFMS.Infrastructure.Health.WorkerHealthCheck>("background-worker");
+        if (jobsEnabled) services.AddHostedService<MatchLifecycleWorker>();
         return services;
     }
 }
-
-
-
-
-
-
-
-
-
-
 

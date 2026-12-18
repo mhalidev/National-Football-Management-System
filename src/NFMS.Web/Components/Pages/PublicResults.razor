@@ -1,0 +1,32 @@
+﻿@page "/results"
+@using NFMS.Application.Abstractions
+@using NFMS.Application.Features.Public
+@inject IPublicService PublicSvc
+
+<PageTitle>Match results</PageTitle>
+<h3>Completed matches</h3>
+<p><a href="/fixtures">Upcoming fixtures</a> | <a href="/">Home</a></p>
+
+@if (data is not null && opts is not null)
+{
+    <PublicFilterForm Target="/results" Options="opts" Country="Country" Team="Team" From="From" To="To" />
+    <p class="text-muted">@data.Total match(es)</p>
+    <PublicMatchTable Page="data" ShowScore="true" Target="/results" Country="Country" Team="Team" From="From" To="To" />
+}
+
+@code {
+    [SupplyParameterFromQuery] public string? Country { get; set; }
+    [SupplyParameterFromQuery] public string? Team { get; set; }
+    [SupplyParameterFromQuery] public string? From { get; set; }
+    [SupplyParameterFromQuery] public string? To { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] public string? PageNo { get; set; }
+
+    private PublicPage<PublicMatchRow>? data;
+    private PublicFilterOptions? opts;
+
+    protected override async Task OnInitializedAsync()
+    {
+        opts = await PublicSvc.GetOptionsAsync();
+        data = await PublicSvc.GetResultsAsync(PublicQuery.ToFilter(Country, Team, From, To, PageNo));
+    }
+}

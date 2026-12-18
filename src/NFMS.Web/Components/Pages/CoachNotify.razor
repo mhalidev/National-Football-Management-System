@@ -1,0 +1,90 @@
+﻿@page "/coach/notify"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = NFMS.Domain.Common.Policies.AnyCoach)]
+@using Microsoft.EntityFrameworkCore
+@using NFMS.Application.Abstractions
+@using NFMS.Application.Features.Notifications
+@using NFMS.Domain.Enums
+@using NFMS.Infrastructure.Persistence
+@inject NfmsDbContext Db
+@inject INotificationService NotifySvc
+
+<PageTitle>Send alert</PageTitle>
+<h3>Send an alert to players</h3>
+<p class="text-muted">One-way notice. Players can read and acknowledge it, but cannot reply.</p>
+
+@if (message is not null)
+{
+    <div class="alert @(isError ? "alert-danger" : "alert-success")">@message</div>
+}
+
+<div style="max-width:520px">
+    <div class="mb-2"><label class="form-label">Title</label>
+        <input class="form-control" maxlength="150" @bind="title" /></div>
+    <div class="row g-2 mb-2">
+        <div class="col-6"><label class="form-label">Category</label>
+            <select class="form-select" @bind="category">
+                @foreach (var c in Enum.GetValues<NotificationCategory>()) { <option value="@c">@c</option> }
+            </select></div>
+        <div class="col-6"><label class="form-label">Priority</label>
+            <select class="form-select" @bind="priority">
+                @foreach (var p in Enum.GetValues<NotificationPriority>()) { <option value="@p">@p</option> }
+            </select></div>
+    </div>
+    <div class="mb-2"><label class="form-label">Message</label>
+        <textarea class="form-control" rows="4" maxlength="2000" @bind="body"></textarea></div>
+
+    <div class="form-check mb-2">
+        <input class="form-check-input" type="checkbox" id="all" checked="@toAll" @onchange="e => toAll = (bool)(e.Value ?? false)" />
+        <label class="form-check-label" for="all">Whole squad (@players.Count players)</label>
+    </div>
+    @if (!toAll)
+    {
+        <div class="mb-3" style="max-height:200px;overflow:auto">
+            @foreach (var p in players)
+            {
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" checked="@selected.Contains(p.Id)"
+                           @onchange="e => Toggle(p.Id, (bool)(e.Value ?? false))" />
+                    <label class="form-check-label">#@p.Shirt @p.Name</label>
+                </div>
+            }
+        </div>
+    }
+    <button class="btn btn-primary" @onclick="SendAsync" disabled="@busy">Send alert</button>
+</div>
+
+@code {
+    private record P(Guid Id, string Name, int Shirt);
+
+    private List<P> players = new();
+    private HashSet<Guid> selected = new();
+    private string title = "", body = "";
+    private NotificationCategory category = NotificationCategory.Training;
+    private NotificationPriority priority = NotificationPriority.Normal;
+    private bool toAll = true, busy, isError;
+    private string? message;
+
+    protected override async Task OnInitializedAsync() =>
+        players = await Db.Players.AsNoTracking().Where(p => p.IsActive).OrderBy(p => p.ShirtNumber)
+            .Select(p => new P(p.Id, p.FullName, p.ShirtNumber)).ToListAsync();
+
+    private void Toggle(Guid id, bool on) { if (on) selected.Add(id); else selected.Remove(id); }
+
+    private async Task SendAsync()
+    {
+        busy = true;
+        try
+        {
+            var ids = toAll ? new List<Guid>() : selected.ToList();
+            if (!toAll && ids.Count == 0) { isError = true; message = "Select at least one player."; return; }
+
+            var r = await NotifySvc.SendAsync(new SendNotificationRequest(title, category, priority, body, ids));
+            isError = !r.Succeeded;
+            message = r.Succeeded ? $"Alert sent to {r.Count} player(s)." : r.Error;
+            if (r.Succeeded) { title = body = ""; selected.Clear(); }
+        }
+        catch (Exception) { isError = true; message = "Something went wrong. Nothing was sent."; }
+        finally { busy = false; }
+    }
+}

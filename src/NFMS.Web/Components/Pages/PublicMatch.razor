@@ -1,0 +1,68 @@
+﻿@page "/match/{Id:guid}"
+@using NFMS.Application.Abstractions
+@using NFMS.Application.Features.Public
+@inject IPublicService PublicSvc
+
+<PageTitle>Match details</PageTitle>
+<p><a href="/results">Results</a> | <a href="/fixtures">Fixtures</a></p>
+
+@if (loaded && m is null)
+{
+    <div class="alert alert-info">This match is not available.</div>
+}
+else if (m is not null)
+{
+    <h3>@m.Home vs @m.Away</h3>
+    <p class="text-muted">@m.MatchDateUtc.ToString("yyyy-MM-dd HH:mm") UTC | @m.Venue | @m.Kind</p>
+
+    @if (m.Status == "Completed")
+    {
+        <h2>@m.HomeScore - @m.AwayScore</h2>
+
+        <h5 class="mt-4">Match events</h5>
+        <table class="table table-sm" style="max-width:640px">
+            <thead><tr><th>Min</th><th>Event</th><th>Team</th><th>Player</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var e in m.Events)
+            {
+                <tr><td>@e.Minute'</td><td>@e.Type</td><td>@e.Team</td><td>@e.Player</td>
+                    <td>@(e.Related is null ? "" : e.Type == "Substitution" ? "on: " + e.Related : "assist: " + e.Related)</td></tr>
+            }
+            @if (m.Events.Count == 0) { <tr><td colspan="5" class="text-muted">No events recorded.</td></tr> }
+            </tbody>
+        </table>
+    }
+
+    <h5 class="mt-4">Official lineups</h5>
+    @if (m.Lineups.Count == 0)
+    {
+        <p class="text-muted">Lineups have not been published yet.</p>
+    }
+    <div class="row">
+    @foreach (var l in m.Lineups)
+    {
+        <div class="col-md-6">
+            <h6>@l.Team @(l.Formation is null ? "" : $"({l.Formation})")</h6>
+            <ul class="list-unstyled">
+                @foreach (var p in l.Players.Where(p => p.IsStarter))
+                {
+                    <li>#@p.Shirt @p.Name <span class="text-muted">@p.Position</span></li>
+                }
+            </ul>
+            <div class="text-muted small">Bench: @string.Join(", ", l.Players.Where(p => !p.IsStarter).Select(p => $"#{p.Shirt} {p.Name}"))</div>
+        </div>
+    }
+    </div>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private PublicMatchDetail? m;
+    private bool loaded;
+
+    protected override async Task OnInitializedAsync()
+    {
+        m = await PublicSvc.GetMatchAsync(Id);
+        loaded = true;
+    }
+}

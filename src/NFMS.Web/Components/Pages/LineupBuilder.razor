@@ -1,0 +1,235 @@
+﻿@page "/coach/lineup"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = NFMS.Domain.Common.Policies.HeadCoach)]
+@using Microsoft.EntityFrameworkCore
+@using NFMS.Application.Abstractions
+@using NFMS.Application.Features.Lineups
+@using NFMS.Domain.Enums
+@using NFMS.Infrastructure.Persistence
+@inject NfmsDbContext Db
+@inject ILineupService LineupSvc
+@inject ICurrentUser Me
+
+<PageTitle>Lineup builder</PageTitle>
+
+<h3>Lineup builder</h3>
+<p><a href="/me">Back to my account</a> | <a href="/coach/oversight">Coaching oversight</a></p>
+
+@if (teamStatus is not null && teamStatus != TeamStatus.Active)
+{
+    <div class="alert alert-warning">Your team is <strong>@teamStatus</strong>. Only Active teams can set lineups.</div>
+}
+
+@if (message is not null)
+{
+    <div class="alert @(isError ? "alert-danger" : "alert-success")">@message</div>
+}
+
+<div class="row g-2 mb-3" style="max-width:640px">
+    <div class="col-12 col-md-8">
+        <label class="form-label">Match</label>
+        <select class="form-select" value="@matchId" @onchange="OnMatchChanged">
+            <option value="@Guid.Empty">Select an upcoming match</option>
+            @foreach (var m in matches)
+            {
+                <option value="@m.Id">@m.Label</option>
+            }
+        </select>
+    </div>
+    <div class="col-12 col-md-4">
+        <label class="form-label">Formation</label>
+        <select class="form-select" @bind="formation" disabled="@(locked || matchId == Guid.Empty)">
+            @foreach (var f in FormationRules.All)
+            {
+                <option value="@f">@f</option>
+            }
+        </select>
+    </div>
+</div>
+
+@if (matches.Count == 0)
+{
+    <p class="text-muted">No upcoming scheduled matches for your team.</p>
+}
+
+@if (matchId != Guid.Empty)
+{
+    @if (locked)
+    {
+        <div class="alert alert-success">This lineup is <strong>locked</strong> and is final.</div>
+    }
+
+    <div style="background:#2e7d32;border:3px solid #fff;border-radius:8px;padding:12px;max-width:640px">
+        @foreach (var row in Layout().AsEnumerable().Reverse())
+        {
+            <div class="d-flex justify-content-around gap-2 mb-3">
+                @for (var k = 0; k < row.Size; k++)
+                {
+                    var idx = row.Start + k;
+                    <div style="flex:1;min-width:0">
+                        <div class="text-white small text-center">@(idx == 0 ? "GK" : $"#{idx}")</div>
+                        <select class="form-select form-select-sm"
+                                value="@slots[idx]"
+                                disabled="@(locked || teamStatus != TeamStatus.Active)"
+                                @onchange="e => SetSlot(idx, e.Value?.ToString())">
+                            <option value="@Guid.Empty">-</option>
+                            @foreach (var x in players.Where(x => x.Id == slots[idx] || !IsUsed(x.Id)))
+                            {
+                                <option value="@x.Id">#@x.Shirt @x.Name (@x.Pos)</option>
+                            }
+                        </select>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
+    <p class="mt-2 text-muted">Starting XI: @slots.Count(s => s != Guid.Empty) of 11 | Bench: @bench.Count of 9</p>
+
+    <h5>Bench</h5>
+    <div class="d-flex flex-wrap gap-2 mb-3" style="max-width:640px">
+        @foreach (var x in players.Where(x => !slots.Contains(x.Id)))
+        {
+            var onBench = bench.Contains(x.Id);
+            <button class="btn btn-sm @(onBench ? "btn-primary" : "btn-outline-secondary")"
+                    disabled="@(locked || teamStatus != TeamStatus.Active)"
+                    @onclick="() => ToggleBench(x.Id)">
+                #@x.Shirt @x.Name
+            </button>
+        }
+        @if (players.Count == 0)
+        {
+            <span class="text-muted">No active players on your roster.</span>
+        }
+    </div>
+
+    @if (!locked && teamStatus == TeamStatus.Active)
+    {
+        <button class="btn btn-outline-primary me-2" @onclick="() => SaveAsync(false)" disabled="@busy">Save draft</button>
+        <button class="btn btn-success" @onclick="() => SaveAsync(true)" disabled="@busy">Lock official lineup</button>
+        <div class="form-text">Locking is final. It needs exactly 11 starters including a goalkeeper.</div>
+    }
+}
+
+@code {
+    private record MatchOpt(Guid Id, string Label);
+    private record PlayerRow(Guid Id, string Name, int Shirt, PlayerPosition Pos);
+    private record RowDef(int Size, int Start);
+
+    private List<MatchOpt> matches = new();
+    private List<PlayerRow> players = new();
+    private Guid[] slots = new Guid[11];
+    private List<Guid> bench = new();
+
+    private TeamStatus? teamStatus;
+    private Guid matchId = Guid.Empty;
+    private string formation = "4-4-2";
+    private bool locked, busy, isError;
+    private string? message;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        Db.ChangeTracker.Clear();
+        var teamId = Me.TeamId;
+        var now = DateTime.UtcNow;
+
+        teamStatus = await Db.Teams.AsNoTracking()
+            .Where(t => t.Id == teamId).Select(t => (TeamStatus?)t.Status).FirstOrDefaultAsync();
+
+        players = await Db.Players.AsNoTracking().Where(p => p.IsActive)
+            .OrderBy(p => p.ShirtNumber)
+            .Select(p => new PlayerRow(p.Id, p.FullName, p.ShirtNumber, p.Position)).ToListAsync();
+
+        var list = await Db.Matches.AsNoTracking()
+            .Where(m => (m.HomeTeamId == teamId || m.AwayTeamId == teamId)
+                        && m.Status == MatchStatus.Scheduled && m.MatchDateUtc > now)
+            .OrderBy(m => m.MatchDateUtc)
+            .Select(m => new { m.Id, Home = m.HomeTeam.Name, Away = m.AwayTeam.Name, m.MatchDateUtc })
+            .ToListAsync();
+        matches = list.Select(m => new MatchOpt(m.Id,
+            $"{m.Home} vs {m.Away} - {m.MatchDateUtc:yyyy-MM-dd HH:mm} UTC")).ToList();
+
+        await LoadLineupAsync();
+    }
+
+    private async Task LoadLineupAsync()
+    {
+        slots = new Guid[11];
+        bench = new List<Guid>();
+        locked = false;
+        if (matchId == Guid.Empty) return;
+
+        var l = await Db.Lineups.AsNoTracking().Include(x => x.Players)
+            .FirstOrDefaultAsync(x => x.MatchId == matchId);
+        if (l is null) { formation = "4-4-2"; return; }
+
+        formation = l.Formation ?? "4-4-2";
+        locked = l.IsLocked;
+        foreach (var s in l.Players.Where(x => x.IsStarter))
+            if (s.PitchSlot is int i && i >= 0 && i < 11) slots[i] = s.PlayerId;
+        bench = l.Players.Where(x => !x.IsStarter).Select(x => x.PlayerId).ToList();
+    }
+
+    private async Task OnMatchChanged(ChangeEventArgs e)
+    {
+        matchId = Guid.TryParse(e.Value?.ToString(), out var id) ? id : Guid.Empty;
+        message = null;
+        await LoadLineupAsync();
+    }
+
+    private List<RowDef> Layout()
+    {
+        var sizes = FormationRules.Rows(formation);
+        var rows = new List<RowDef>();
+        var start = 0;
+        foreach (var size in sizes) { rows.Add(new RowDef(size, start)); start += size; }
+        return rows;
+    }
+
+    private bool IsUsed(Guid id) => slots.Contains(id) || bench.Contains(id);
+
+    private void SetSlot(int idx, string? value)
+    {
+        slots[idx] = Guid.TryParse(value, out var id) ? id : Guid.Empty;
+        if (slots[idx] != Guid.Empty) bench.Remove(slots[idx]);
+    }
+
+    private void ToggleBench(Guid id)
+    {
+        if (bench.Contains(id)) { bench.Remove(id); return; }
+        if (bench.Count >= 9) { isError = true; message = "The bench is full (9 players)."; return; }
+        bench.Add(id);
+    }
+
+    private async Task SaveAsync(bool lockIt)
+    {
+        busy = true;
+        try
+        {
+            var starters = slots
+                .Select((id, i) => new SlotAssignment(i, id))
+                .Where(s => s.PlayerId != Guid.Empty).ToList();
+
+            var result = await LineupSvc.SaveAsync(
+                new SaveLineupRequest(matchId, formation, starters, bench.ToList(), lockIt));
+
+            isError = !result.Succeeded;
+            message = result.Succeeded
+                ? (lockIt ? "Lineup locked. It is now official." : "Draft saved.")
+                : result.Error;
+        }
+        catch (Exception)
+        {
+            isError = true;
+            message = "Something went wrong. Nothing was saved.";
+        }
+        finally
+        {
+            busy = false;
+            Db.ChangeTracker.Clear();
+            await LoadLineupAsync();
+        }
+    }
+}

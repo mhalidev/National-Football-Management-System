@@ -1,0 +1,52 @@
+﻿@page "/worker/matches"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = NFMS.Domain.Common.Policies.MatchDataWorker)]
+@using NFMS.Application.Abstractions
+@using NFMS.Application.Features.MatchResults
+@using NFMS.Domain.Enums
+@inject IMatchResultService ResultSvc
+
+<PageTitle>My assigned matches</PageTitle>
+
+<h3>My assigned matches</h3>
+<p><a href="/me">Back to my account</a></p>
+
+<table class="table table-sm align-middle">
+    <thead><tr><th>Match</th><th>Kickoff (UTC)</th><th>Venue</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var m in rows)
+    {
+        <tr>
+            <td>@m.Home vs @m.Away</td>
+            <td>@m.MatchDateUtc.ToString("yyyy-MM-dd HH:mm")</td>
+            <td>@m.Venue</td>
+            <td>@m.Status</td>
+            <td>
+                @if (m.Status == MatchStatus.PendingData)
+                {
+                    <a class="btn btn-primary btn-sm" href="/worker/entry/@m.Id">Enter result</a>
+                }
+                else if (m.Status == MatchStatus.Completed)
+                {
+                    <span class="text-muted">Submitted</span>
+                }
+                else
+                {
+                    <span class="text-muted">Not finished yet</span>
+                }
+            </td>
+        </tr>
+    }
+    @if (rows.Count == 0)
+    {
+        <tr><td colspan="5" class="text-muted">No matches are assigned to you.</td></tr>
+    }
+    </tbody>
+</table>
+
+@code {
+    private IReadOnlyList<AssignedMatchRow> rows = Array.Empty<AssignedMatchRow>();
+
+    protected override async Task OnInitializedAsync() =>
+        rows = await ResultSvc.ListAssignedAsync();
+}

@@ -74,6 +74,10 @@ public class NfmsDbContext : IdentityDbContext<ApplicationUser>
     {
         if (!_currentUser.IsAuthenticated) return;
 
+        if (_currentUser.UserId is not null && ChangeTracker.Entries().Any(e =>
+                e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted && e.Entity is not AuditLog))
+            WriteThrottle.Hit(_currentUser.UserId);
+
         foreach (var entry in ChangeTracker.Entries())
         {
             if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted))
@@ -102,3 +106,4 @@ public class NfmsDbContext : IdentityDbContext<ApplicationUser>
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 }
+

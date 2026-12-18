@@ -1,0 +1,106 @@
+﻿@page "/player/reports"
+@attribute [Authorize(Policy = NFMS.Domain.Common.Policies.Player)]
+@using Microsoft.EntityFrameworkCore
+@using NFMS.Application.Abstractions
+@using NFMS.Domain.Enums
+@using NFMS.Infrastructure.Persistence
+@inject NfmsDbContext Db
+@inject ICurrentUser Me
+
+<PageTitle>My reports</PageTitle>
+<h3>My reports @(name is null ? "" : "- " + name)</h3>
+<p><a href="/me">My account</a> | <a href="/notifications">Notifications</a></p>
+
+@if (name is null)
+{
+    <div class="alert alert-warning">No active player profile was found for your account.</div>
+}
+else
+{
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <h6>Fitness score (latest @fitness.Count)</h6>
+            @if (fitness.Count == 0) { <p class="text-muted">No fitness reports yet.</p> }
+            else
+            {
+                <svg viewBox="0 0 400 120" style="width:100%;max-width:420px;border:1px solid #ddd;border-radius:6px">
+                    <polyline fill="none" stroke="#0d6efd" stroke-width="2" points="@Points(fitness, 100)" />
+                </svg>
+                <div class="text-muted small">Scale 0 to 100. Latest: @fitness.Last()</div>
+            }
+        </div>
+        <div class="col-md-6">
+            <h6>Match rating (latest @ratings.Count)</h6>
+            @if (ratings.Count == 0) { <p class="text-muted">No performance reports yet.</p> }
+            else
+            {
+                <svg viewBox="0 0 400 120" style="width:100%;max-width:420px;border:1px solid #ddd;border-radius:6px">
+                    <polyline fill="none" stroke="#198754" stroke-width="2" points="@Points(ratings, 10)" />
+                </svg>
+                <div class="text-muted small">Scale 0 to 10. Latest: @ratings.Last()</div>
+            }
+        </div>
+    </div>
+
+    <table class="table table-sm align-middle">
+        <thead><tr><th>Date (UTC)</th><th>Type</th><th>Coach</th><th>Result</th><th>Summary</th></tr></thead>
+        <tbody>
+        @foreach (var r in rows)
+        {
+            <tr>
+                <td>@r.At.ToString("yyyy-MM-dd HH:mm")</td>
+                <td>@r.Type</td>
+                <td>@r.Coach <span class="text-muted">(@r.Specialty)</span></td>
+                <td>@(r.Rating is not null ? $"Rating {r.Rating}" : r.Fitness is not null ? $"Fitness {r.Fitness}" : r.Injury ?? "-")</td>
+                <td>@r.Summary</td>
+            </tr>
+        }
+        @if (rows.Count == 0) { <tr><td colspan="5" class="text-muted">No reports yet.</td></tr> }
+        </tbody>
+    </table>
+}
+
+@code {
+    private record Row(DateTime At, string Coach, string Specialty, ReportType Type, decimal? Rating, int? Fitness, string? Injury, string Summary);
+
+    private string? name;
+    private List<Row> rows = new();
+    private List<decimal> fitness = new(), ratings = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var uid = Me.UserId;
+        var player = await Db.Players.AsNoTracking().Where(p => p.UserId == uid && p.IsActive)
+            .Select(p => new { p.Id, p.FullName }).FirstOrDefaultAsync();
+        if (player is null) return;
+        name = player.FullName;
+
+        var list = await Db.PlayerReports.AsNoTracking().Where(r => r.PlayerId == player.Id)
+            .OrderByDescending(r => r.CreatedAtUtc).Take(100)
+            .Select(r => new { r.CreatedAtUtc, Coach = r.Coach.FullName, r.Coach.Specialty, r.Type,
+                r.Rating, r.FitnessScore, r.InjuryStatus, r.Summary })
+            .ToListAsync();
+
+        rows = list.Select(r => new Row(r.CreatedAtUtc, r.Coach, r.Specialty.ToString(), r.Type,
+            r.Rating, r.FitnessScore, r.InjuryStatus, r.Summary)).ToList();
+
+        fitness = rows.Where(r => r.Fitness != null).OrderBy(r => r.At).TakeLast(20)
+            .Select(r => (decimal)r.Fitness!.Value).ToList();
+        ratings = rows.Where(r => r.Rating != null).OrderBy(r => r.At).TakeLast(20)
+            .Select(r => r.Rating!.Value).ToList();
+    }
+
+    private static string Points(List<decimal> v, decimal max)
+    {
+        const int w = 400, h = 120;
+        var sb = new System.Text.StringBuilder();
+        var ci = System.Globalization.CultureInfo.InvariantCulture;
+        for (var i = 0; i < v.Count; i++)
+        {
+            var x = v.Count == 1 ? w / 2 : i * (w - 20) / (v.Count - 1) + 10;
+            var y = h - 10 - (double)(v[i] / max) * (h - 20);
+            sb.Append(x.ToString(ci)).Append(',').Append(y.ToString("0.#", ci)).Append(' ');
+        }
+        return sb.ToString().Trim();
+    }
+}
