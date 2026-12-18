@@ -80,6 +80,8 @@ builder.Services.AddRateLimiter(o =>
     });
 });
 
+builder.Services.AddHostedService<NFMS.Web.KeepAliveService>();
+
 var app = builder.Build();
 
 if (app.Configuration.GetValue("Database:MigrateOnStart", false))
@@ -135,3 +137,4 @@ app.MapHealthChecks("/health", new HealthCheckOptions
 await IdentitySeeder.SeedAsync(app.Services, app.Configuration);
 
 app.Run();
+
