@@ -135,6 +135,8 @@ app.MapHealthChecks("/health", new HealthCheckOptions
 }).AllowAnonymous();
 
 await IdentitySeeder.SeedAsync(app.Services, app.Configuration);
+await DemoSeeder.SeedAsync(app.Services, app.Configuration);
 
 app.Run();
+
 

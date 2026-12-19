@@ -8,55 +8,60 @@
 @inject ICurrentUser Me
 
 <PageTitle>My reports</PageTitle>
-<h3>My reports @(name is null ? "" : "- " + name)</h3>
 
 @if (name is null)
 {
+    <PageHeader Title="My reports" />
     <div class="alert alert-warning">No active player profile was found for your account.</div>
 }
 else
 {
-    <div class="row mb-4">
-        <div class="col-md-6">
-            <h6>Fitness score (latest @fitness.Count)</h6>
-            @if (fitness.Count == 0) { <p class="text-muted">No fitness reports yet.</p> }
-            else
-            {
-                <svg viewBox="0 0 400 120" style="width:100%;max-width:420px;border:1px solid #ddd;border-radius:6px">
-                    <polyline fill="none" stroke="#0d6efd" stroke-width="2" points="@Points(fitness, 100)" />
-                </svg>
-                <div class="text-muted small">Scale 0 to 100. Latest: @fitness.Last()</div>
-            }
-        </div>
-        <div class="col-md-6">
-            <h6>Match rating (latest @ratings.Count)</h6>
-            @if (ratings.Count == 0) { <p class="text-muted">No performance reports yet.</p> }
-            else
-            {
-                <svg viewBox="0 0 400 120" style="width:100%;max-width:420px;border:1px solid #ddd;border-radius:6px">
-                    <polyline fill="none" stroke="#198754" stroke-width="2" points="@Points(ratings, 10)" />
-                </svg>
-                <div class="text-muted small">Scale 0 to 10. Latest: @ratings.Last()</div>
-            }
-        </div>
+    <PageHeader Title="@name" Subtitle="Coaching reports about your fitness and match performance." />
+
+    <div class="grid-2">
+        <section class="panel">
+            <div class="panel-head"><h2>Fitness score</h2><span class="text-muted">out of 100</span></div>
+            <div class="panel-pad">
+                @if (fitness.Count == 0) { <p class="text-muted mb-0">No fitness reports yet.</p> }
+                else
+                {
+                    <LineChart Values="fitness" Max="100" Color="#1c5a40" Label="Fitness score over time" />
+                    <p class="text-muted small mt-2 mb-0">@fitness.Count report(s). Latest: @fitness.Last()</p>
+                }
+            </div>
+        </section>
+        <section class="panel">
+            <div class="panel-head"><h2>Match rating</h2><span class="text-muted">out of 10</span></div>
+            <div class="panel-pad">
+                @if (ratings.Count == 0) { <p class="text-muted mb-0">No performance reports yet.</p> }
+                else
+                {
+                    <LineChart Values="ratings" Max="10" Color="#1d5f8a" Label="Match rating over time" />
+                    <p class="text-muted small mt-2 mb-0">@ratings.Count report(s). Latest: @ratings.Last()</p>
+                }
+            </div>
+        </section>
     </div>
 
-    <table class="table table-sm align-middle">
-        <thead><tr><th>Date (UTC)</th><th>Type</th><th>Coach</th><th>Result</th><th>Summary</th></tr></thead>
-        <tbody>
-        @foreach (var r in rows)
-        {
-            <tr>
-                <td>@r.At.ToString("yyyy-MM-dd HH:mm")</td>
-                <td>@r.Type</td>
-                <td>@r.Coach <span class="text-muted">(@r.Specialty)</span></td>
-                <td>@(r.Rating is not null ? $"Rating {r.Rating}" : r.Fitness is not null ? $"Fitness {r.Fitness}" : r.Injury ?? "-")</td>
-                <td>@r.Summary</td>
-            </tr>
-        }
-        @if (rows.Count == 0) { <tr><td colspan="5" class="text-muted">No reports yet.</td></tr> }
-        </tbody>
-    </table>
+    <section class="panel">
+        <div class="panel-head"><h2>All reports</h2></div>
+        <table class="table table-sm align-middle">
+            <thead><tr><th>Date (UTC)</th><th>Type</th><th>Coach</th><th>Result</th><th>Summary</th></tr></thead>
+            <tbody>
+            @foreach (var r in rows)
+            {
+                <tr>
+                    <td>@r.At.ToString("yyyy-MM-dd HH:mm")</td>
+                    <td>@r.Type</td>
+                    <td>@r.Coach <span class="text-muted">(@r.Specialty)</span></td>
+                    <td>@(r.Rating is not null ? $"Rating {r.Rating}" : r.Fitness is not null ? $"Fitness {r.Fitness}" : r.Injury ?? "-")</td>
+                    <td>@r.Summary</td>
+                </tr>
+            }
+            @if (rows.Count == 0) { <tr><td colspan="5" class="text-muted">No reports yet.</td></tr> }
+            </tbody>
+        </table>
+    </section>
 }
 
 @code {
@@ -88,19 +93,4 @@ else
         ratings = rows.Where(r => r.Rating != null).OrderBy(r => r.At).TakeLast(20)
             .Select(r => r.Rating!.Value).ToList();
     }
-
-    private static string Points(List<decimal> v, decimal max)
-    {
-        const int w = 400, h = 120;
-        var sb = new System.Text.StringBuilder();
-        var ci = System.Globalization.CultureInfo.InvariantCulture;
-        for (var i = 0; i < v.Count; i++)
-        {
-            var x = v.Count == 1 ? w / 2 : i * (w - 20) / (v.Count - 1) + 10;
-            var y = h - 10 - (double)(v[i] / max) * (h - 20);
-            sb.Append(x.ToString(ci)).Append(',').Append(y.ToString("0.#", ci)).Append(' ');
-        }
-        return sb.ToString().Trim();
-    }
 }
-
