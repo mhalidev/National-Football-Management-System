@@ -7,7 +7,7 @@ COPY src/NFMS.Web/NFMS.Web.csproj src/NFMS.Web/
 RUN dotnet restore src/NFMS.Web/NFMS.Web.csproj
 COPY src/ src/
 RUN dotnet publish src/NFMS.Web/NFMS.Web.csproj -c Release -o /app /p:UseAppHost=false
-RUN echo "---- Blazor script files in the published output ----" && find /app -name "blazor.web*" | head -20
+RUN echo "---- Blazor script files ----" && find /app -name "blazor.web*" | head -20 && echo "---- static asset manifests ----" && ls /app | grep -i staticwebassets
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app

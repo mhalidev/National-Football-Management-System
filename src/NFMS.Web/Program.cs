@@ -77,7 +77,7 @@ builder.Services.AddRateLimiter(o =>
     o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
     {
         var path = ctx.Request.Path;
-        if (path.StartsWithSegments("/health")) return RateLimitPartition.GetNoLimiter("health");
+        if (path.StartsWithSegments("/health") || path.StartsWithSegments("/_blazor") || path.StartsWithSegments("/_framework")) return RateLimitPartition.GetNoLimiter("exempt");
 
         var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
@@ -159,6 +159,7 @@ await IdentitySeeder.SeedAsync(app.Services, app.Configuration);
 await DemoSeeder.SeedAsync(app.Services, app.Configuration);
 
 app.Run();
+
 
 
 
