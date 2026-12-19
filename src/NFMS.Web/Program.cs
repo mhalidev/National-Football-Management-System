@@ -1,4 +1,5 @@
 ﻿using System.Text.Json;
+using Microsoft.AspNetCore.Authentication;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -38,6 +39,24 @@ builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddInfrastructure(builder.Configuration);
+
+var googleId = builder.Configuration["Authentication:Google:ClientId"];
+var googleSecret = builder.Configuration["Authentication:Google:ClientSecret"];
+if (!string.IsNullOrWhiteSpace(googleId) && !string.IsNullOrWhiteSpace(googleSecret))
+{
+    builder.Services.AddAuthentication().AddGoogle(o =>
+    {
+        o.ClientId = googleId;
+        o.ClientSecret = googleSecret;
+        o.ClaimActions.MapJsonKey("email_verified", "email_verified");
+        o.Events.OnRemoteFailure = ctx =>
+        {
+            ctx.Response.Redirect("/login?error=google");
+            ctx.HandleResponse();
+            return Task.CompletedTask;
+        };
+    });
+}
 
 builder.Services.AddResponseCompression(o =>
 {
@@ -119,6 +138,8 @@ app.MapStaticAssets();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 app.MapAuthEndpoints();
 app.MapRegistrationEndpoints();
+app.MapOtpEndpoints();
+app.MapGoogleEndpoints();
 
 app.MapHealthChecks("/health", new HealthCheckOptions
 {
@@ -138,5 +159,6 @@ await IdentitySeeder.SeedAsync(app.Services, app.Configuration);
 await DemoSeeder.SeedAsync(app.Services, app.Configuration);
 
 app.Run();
+
 
 

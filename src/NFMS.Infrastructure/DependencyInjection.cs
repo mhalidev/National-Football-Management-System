@@ -79,6 +79,15 @@ public static class DependencyInjection
         services.AddScoped<INotificationService, NotificationService>();
         services.AddScoped<IPublicService, PublicService>();
 
+        services.AddHttpClient<BrevoEmailSender>(c => c.Timeout = TimeSpan.FromSeconds(15));
+        services.AddScoped<LogEmailSender>();
+        services.AddScoped<IMailSender>(sp => string.IsNullOrWhiteSpace(configuration["Email:Brevo:ApiKey"])
+            ? sp.GetRequiredService<LogEmailSender>()
+            : sp.GetRequiredService<BrevoEmailSender>());
+        services.AddSingleton<IEmailPolicy, EmailPolicy>();
+        services.AddScoped<IOtpService, OtpService>();
+        services.AddScoped<MemberAccountService>();
+
         var jobsEnabled = configuration.GetValue("Jobs:Enabled", true);
         services.AddSingleton(new NFMS.Infrastructure.BackgroundJobs.WorkerHeartbeat { Enabled = jobsEnabled });
         services.AddHealthChecks()
@@ -89,4 +98,5 @@ public static class DependencyInjection
         return services;
     }
 }
+
 

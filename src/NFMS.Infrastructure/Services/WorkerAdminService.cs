@@ -1,5 +1,4 @@
 ﻿using System.Security.Claims;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using NFMS.Application.Abstractions;
 using NFMS.Application.Features.Roster;
@@ -7,7 +6,6 @@ using NFMS.Application.Features.Workers;
 using NFMS.Domain.Common;
 using NFMS.Domain.Entities;
 using NFMS.Domain.Enums;
-using NFMS.Infrastructure.Identity;
 using NFMS.Infrastructure.Persistence;
 
 namespace NFMS.Infrastructure.Services;
@@ -15,18 +13,12 @@ namespace NFMS.Infrastructure.Services;
 public class WorkerAdminService : IWorkerAdminService
 {
     private readonly NfmsDbContext _db;
-    private readonly UserManager<ApplicationUser> _users;
     private readonly ICurrentUser _user;
     private readonly IAuditService _audit;
+    private readonly MemberAccountService _members;
 
-    public WorkerAdminService(NfmsDbContext db, UserManager<ApplicationUser> users,
-        ICurrentUser user, IAuditService audit)
-    {
-        _db = db;
-        _users = users;
-        _user = user;
-        _audit = audit;
-    }
+    public WorkerAdminService(NfmsDbContext db, ICurrentUser user, IAuditService audit, MemberAccountService members)
+    { _db = db; _user = user; _audit = audit; _members = members; }
 
     public async Task<RosterResult> AddWorkerAsync(AddWorkerRequest r, CancellationToken ct = default)
     {
@@ -37,47 +29,31 @@ public class WorkerAdminService : IWorkerAdminService
         var name = (r.FullName ?? "").Trim();
         var email = (r.Email ?? "").Trim();
         if (name.Length < 2) return RosterResult.Fail("Worker name is required.");
-        if (!email.Contains('@')) return RosterResult.Fail("Enter a valid email address.");
-        if (await _users.FindByEmailAsync(email) is not null)
-            return RosterResult.Fail("An account with this email already exists.");
 
-        var account = new ApplicationUser
+        var (account, accountError) = await _members.CreateAsync(email, name, Roles.MatchDataWorker, new[]
         {
-            UserName = email, Email = email, EmailConfirmed = true, FullName = name
-        };
-        var created = await _users.CreateAsync(account, r.Password);
-        if (!created.Succeeded)
-            return new RosterResult(false, created.Errors.Select(e => e.Description).ToList());
+            new Claim(AppClaims.CountryId, countryId.ToString()),
+            new Claim(AppClaims.WorkerScope, "Assigned")
+        }, ct);
+        if (account is null) return RosterResult.Fail(accountError!);
 
         try
         {
-            var role = await _users.AddToRoleAsync(account, Roles.MatchDataWorker);
-            if (!role.Succeeded) throw new InvalidOperationException("Could not assign worker role.");
-
-            var claims = await _users.AddClaimsAsync(account, new[]
-            {
-                new Claim(AppClaims.CountryId, countryId.ToString()),
-                new Claim(AppClaims.WorkerScope, "Assigned")
-            });
-            if (!claims.Succeeded) throw new InvalidOperationException("Could not add worker claims.");
-
-            var worker = new MatchDataWorker
-            {
-                CountryId = countryId, UserId = account.Id, FullName = name, IsActive = true
-            };
+            var worker = new MatchDataWorker { CountryId = countryId, UserId = account.Id, FullName = name, IsActive = true };
             _db.MatchDataWorkers.Add(worker);
             await _db.SaveChangesAsync(ct);
 
             await _audit.LogAsync(AuditActions.WorkerAdded, nameof(MatchDataWorker), worker.Id,
                 new { worker.FullName }, countryId, ct: ct);
-
-            return RosterResult.Ok();
         }
         catch
         {
-            await _users.DeleteAsync(account);
+            await _members.DeleteAsync(account);
             throw;
         }
+
+        await _members.InviteAsync(account, "the national match data team as a match data worker", ct);
+        return RosterResult.Ok();
     }
 
     public async Task<RosterResult> AssignAsync(Guid matchId, Guid workerId, CancellationToken ct = default)
@@ -85,7 +61,6 @@ public class WorkerAdminService : IWorkerAdminService
         if (_user.UserId is null || _user.CountryId is null)
             return RosterResult.Fail("You are not authorised to assign workers.");
 
-        // The Step 6 country filter limits both lookups to this admin's country.
         var match = await _db.Matches.FirstOrDefaultAsync(m => m.Id == matchId, ct);
         if (match is null) return RosterResult.Fail("Match not found in your country.");
         if (match.Status != MatchStatus.Scheduled && match.Status != MatchStatus.PendingData)
@@ -99,8 +74,7 @@ public class WorkerAdminService : IWorkerAdminService
         await _db.SaveChangesAsync(ct);
 
         await _audit.LogAsync(AuditActions.WorkerAssigned, nameof(Match), match.Id,
-            new { worker = worker.FullName, previousWorkerId = previous },
-            match.CountryId, ct: ct);
+            new { worker = worker.FullName, previousWorkerId = previous }, match.CountryId, ct: ct);
 
         return RosterResult.Ok();
     }

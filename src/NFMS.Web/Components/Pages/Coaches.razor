@@ -71,9 +71,7 @@
             <input class="form-control" maxlength="150" @bind="fullName" /></div>
         <div class="mb-2"><label class="form-label">Login email</label>
             <input class="form-control" type="email" @bind="email" /></div>
-        <div class="mb-2"><label class="form-label">Initial password</label>
-            <input class="form-control" type="password" @bind="password" />
-            <div class="form-text">8+ characters with upper, lower, digit and symbol. Share it privately.</div></div>
+        <p class="form-text mb-3">They get an email with a code to activate the account and choose their own password. Use a real email address.</p>
         <div class="mb-2"><label class="form-label">Role</label>
             <select class="form-select" @bind="role">
                 @foreach (var r in Enum.GetValues<CoachRole>())
@@ -171,4 +169,5 @@
         await LoadAsync();
     }
 }
+
 

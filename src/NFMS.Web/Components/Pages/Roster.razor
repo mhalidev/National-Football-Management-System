@@ -72,9 +72,7 @@
             <input class="form-control" maxlength="150" @bind="fullName" /></div>
         <div class="mb-2"><label class="form-label">Login email</label>
             <input class="form-control" type="email" @bind="email" /></div>
-        <div class="mb-2"><label class="form-label">Initial password</label>
-            <input class="form-control" type="password" @bind="password" />
-            <div class="form-text">8+ characters with upper, lower, digit and symbol. Share it with the player privately.</div></div>
+        <p class="form-text mb-3">They get an email with a code to activate the account and choose their own password. Use a real email address.</p>
         <div class="mb-2"><label class="form-label">Shirt number</label>
             <input class="form-control" type="number" min="1" max="99" @bind="shirt" /></div>
         <div class="mb-2"><label class="form-label">Position</label>
@@ -172,5 +170,6 @@
         await LoadAsync();
     }
 }
+
 
 

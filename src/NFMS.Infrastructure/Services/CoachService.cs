@@ -18,15 +18,11 @@ public class CoachService : ICoachService
     private readonly UserManager<ApplicationUser> _users;
     private readonly ICurrentUser _user;
     private readonly IAuditService _audit;
+    private readonly MemberAccountService _members;
 
     public CoachService(NfmsDbContext db, UserManager<ApplicationUser> users,
-        ICurrentUser user, IAuditService audit)
-    {
-        _db = db;
-        _users = users;
-        _user = user;
-        _audit = audit;
-    }
+        ICurrentUser user, IAuditService audit, MemberAccountService members)
+    { _db = db; _users = users; _user = user; _audit = audit; _members = members; }
 
     private async Task<(Team? Team, string? Error)> GetActiveTeamAsync(CancellationToken ct)
     {
@@ -37,7 +33,6 @@ public class CoachService : ICoachService
         if (team is null) return (null, "Team not found.");
         if (team.Status != TeamStatus.Active)
             return (null, $"Your team is {team.Status}. Only Active teams can change coaching staff.");
-
         return (team, null);
     }
 
@@ -50,57 +45,32 @@ public class CoachService : ICoachService
         var email = (r.Email ?? "").Trim();
 
         if (name.Length < 2) return RosterResult.Fail("Coach name is required.");
-        if (!email.Contains('@')) return RosterResult.Fail("Enter a valid email address.");
         if (!Enum.IsDefined(r.Role)) return RosterResult.Fail("Choose a valid coach role.");
 
         var specialty = r.Role == CoachRole.Head ? CoachSpecialty.None : r.Specialty;
         if (r.Role == CoachRole.Specialist && (specialty == CoachSpecialty.None || !Enum.IsDefined(specialty)))
             return RosterResult.Fail("A specialist coach needs a specialty.");
 
-        if (r.Role == CoachRole.Head &&
-            await _db.Coaches.AnyAsync(c => c.IsActive && c.Role == CoachRole.Head, ct))
+        if (r.Role == CoachRole.Head && await _db.Coaches.AnyAsync(c => c.IsActive && c.Role == CoachRole.Head, ct))
             return RosterResult.Fail("Your team already has a Head Coach. Remove them first.");
 
-        if (await _users.FindByEmailAsync(email) is not null)
-            return RosterResult.Fail("An account with this email already exists.");
-
-        var account = new ApplicationUser
+        var claims = new List<Claim>
         {
-            UserName = email,
-            Email = email,
-            EmailConfirmed = true,   // development shortcut
-            FullName = name
+            new(AppClaims.CountryId, team.CountryId.ToString()),
+            new(AppClaims.TeamId, team.Id.ToString())
         };
+        if (r.Role == CoachRole.Specialist) claims.Add(new Claim(AppClaims.CoachSpecialty, specialty.ToString()));
 
-        var created = await _users.CreateAsync(account, r.Password);
-        if (!created.Succeeded)
-            return new RosterResult(false, created.Errors.Select(e => e.Description).ToList());
+        var roleName = r.Role == CoachRole.Head ? Roles.HeadCoach : Roles.SpecialistCoach;
+        var (account, accountError) = await _members.CreateAsync(email, name, roleName, claims, ct);
+        if (account is null) return RosterResult.Fail(accountError!);
 
         try
         {
-            var roleName = r.Role == CoachRole.Head ? Roles.HeadCoach : Roles.SpecialistCoach;
-            var role = await _users.AddToRoleAsync(account, roleName);
-            if (!role.Succeeded) throw new InvalidOperationException("Could not assign coach role.");
-
-            var claims = new List<Claim>
-            {
-                new(AppClaims.CountryId, team.CountryId.ToString()),
-                new(AppClaims.TeamId, team.Id.ToString())
-            };
-            if (r.Role == CoachRole.Specialist)
-                claims.Add(new Claim(AppClaims.CoachSpecialty, specialty.ToString()));
-
-            var added = await _users.AddClaimsAsync(account, claims);
-            if (!added.Succeeded) throw new InvalidOperationException("Could not add coach claims.");
-
             var coach = new Coach
             {
-                TeamId = team.Id,
-                UserId = account.Id,
-                FullName = name,
-                Role = r.Role,
-                Specialty = specialty,
-                IsActive = true
+                TeamId = team.Id, UserId = account.Id, FullName = name, Role = r.Role,
+                Specialty = specialty, IsActive = true
             };
             _db.Coaches.Add(coach);
             await _db.SaveChangesAsync(ct);
@@ -108,14 +78,16 @@ public class CoachService : ICoachService
             await _audit.LogAsync(AuditActions.CoachAdded, nameof(Coach), coach.Id,
                 new { coach.FullName, role = coach.Role.ToString(), specialty = coach.Specialty.ToString() },
                 team.CountryId, team.Id, ct: ct);
-
-            return RosterResult.Ok();
         }
         catch
         {
-            await _users.DeleteAsync(account);   // no orphan account
+            await _members.DeleteAsync(account);
             throw;
         }
+
+        var title = r.Role == CoachRole.Head ? "head coach" : $"{specialty.ToString().ToLower()} coach";
+        await _members.InviteAsync(account, $"{team.Name} as {title}", ct);
+        return RosterResult.Ok();
     }
 
     public async Task<RosterResult> RemoveCoachAsync(Guid coachId, string? reason, CancellationToken ct = default)
@@ -138,12 +110,7 @@ public class CoachService : ICoachService
         }
 
         await _audit.LogAsync(AuditActions.CoachRemoved, nameof(Coach), coach.Id,
-            new
-            {
-                coach.FullName,
-                role = coach.Role.ToString(),
-                reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim()
-            },
+            new { coach.FullName, role = coach.Role.ToString(), reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim() },
             team.CountryId, team.Id, ct: ct);
 
         return RosterResult.Ok();

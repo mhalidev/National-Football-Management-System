@@ -1,5 +1,7 @@
 ﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using NFMS.Application.Abstractions;
+using NFMS.Domain.Enums;
 using NFMS.Infrastructure.Identity;
 
 namespace NFMS.Web.Auth;
@@ -11,16 +13,24 @@ public static class AuthEndpoints
         app.MapPost("/auth/login", async (
             [FromForm] string email,
             [FromForm] string password,
-            SignInManager<ApplicationUser> signInManager) =>
+            SignInManager<ApplicationUser> signInManager,
+            IOtpService otp) =>
         {
-            var user = await signInManager.UserManager.FindByEmailAsync(email);
-            if (user is null || !user.IsActive)
-                return Results.Redirect("/login?error=1");
+            var user = await signInManager.UserManager.FindByEmailAsync((email ?? "").Trim());
+            if (user is null || !user.IsActive) return Results.Redirect("/login?error=1");
 
-            var result = await signInManager.PasswordSignInAsync(
-                user, password, isPersistent: false, lockoutOnFailure: true);
+            var result = await signInManager.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
+            if (!result.Succeeded) return Results.Redirect("/login?error=1");
 
-            return result.Succeeded ? Results.Redirect("/") : Results.Redirect("/login?error=1");
+            // Correct password but the email was never verified: send a code instead of signing in.
+            if (!user.EmailConfirmed)
+            {
+                await otp.SendAsync(user.Id, user.Email!, user.FullName, OtpPurpose.VerifyEmail);
+                return Results.Redirect($"/verify-email?email={Uri.EscapeDataString(user.Email!)}&sent=1");
+            }
+
+            await signInManager.SignInAsync(user, isPersistent: false);
+            return Results.Redirect("/");
         });
 
         app.MapPost("/auth/logout", async (SignInManager<ApplicationUser> signInManager) =>
@@ -32,4 +42,3 @@ public static class AuthEndpoints
         return app;
     }
 }
-

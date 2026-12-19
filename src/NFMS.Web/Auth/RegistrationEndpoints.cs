@@ -30,7 +30,7 @@ public static class RegistrationEndpoints
                 countryId, teamName, city, homeVenue, ownerName, email, password));
 
             return result.Succeeded
-                ? Results.Redirect("/register-team?done=1")
+                ? Results.Redirect($"/verify-email?email={Uri.EscapeDataString(email.Trim())}&sent={(result.Errors.Count == 0 ? 1 : 0)}")
                 : Results.Redirect(Error(string.Join(" ", result.Errors)));
         }).AllowAnonymous();
 
@@ -40,3 +40,4 @@ public static class RegistrationEndpoints
     private static string Error(string message) =>
         "/register-team?error=" + Uri.EscapeDataString(message);
 }
+

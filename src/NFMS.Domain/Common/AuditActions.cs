@@ -24,9 +24,12 @@ public static class AuditActions
     public const string ReportSubmitted = "ReportSubmitted";
     public const string FixtureCreated = "FixtureCreated";
     public const string MatchStateChanged = "MatchStateChanged";
+    public const string EmailVerified = "EmailVerified";
+    public const string PasswordSet = "PasswordSet";
     public const string WorkerAdded = "WorkerAdded";
     public const string WorkerAssigned = "WorkerAssigned";
 }
+
 
 
 
