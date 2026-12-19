@@ -13,10 +13,16 @@ public class BrevoEmailSender : IMailSender
     public BrevoEmailSender(HttpClient http, IConfiguration cfg)
     {
         _http = http;
-        _apiKey = cfg["Email:Brevo:ApiKey"] ?? "";
-        _fromEmail = cfg["Email:FromEmail"] ?? "";
-        _fromName = cfg["Email:FromName"] ?? "NFMS";
+        _apiKey = Clean(cfg["Email:Brevo:ApiKey"]);
+        _fromEmail = Clean(cfg["Email:FromEmail"]);
+        _fromName = Clean(cfg["Email:FromName"], "NFMS");
     }
+
+    // Pasted settings often carry a trailing newline or spaces, which HTTP headers reject.
+    private static string Clean(string? value, string fallback = "") =>
+        string.IsNullOrWhiteSpace(value)
+            ? fallback
+            : new string(value.Where(ch => !char.IsControl(ch)).ToArray()).Trim();
 
     public async Task SendAsync(string toEmail, string toName, string subject, string html, string text, CancellationToken ct = default)
     {
@@ -39,3 +45,4 @@ public class BrevoEmailSender : IMailSender
             throw new InvalidOperationException($"Email provider returned {(int)res.StatusCode}: {await res.Content.ReadAsStringAsync(ct)}");
     }
 }
+
