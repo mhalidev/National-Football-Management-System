@@ -1,0 +1,31 @@
+﻿@page "/diagnostics"
+@rendermode InteractiveServer
+
+<PageTitle>Diagnostics</PageTitle>
+
+<PageHeader Title="Diagnostics" Subtitle="Checks that buttons work on this server." />
+
+<section class="panel" style="max-width:34rem">
+    <div class="panel-head"><h2>Live connection</h2></div>
+    <div class="panel-pad">
+        <p>Status:
+            <strong class="@(connected ? "text-success" : "text-danger")">
+                @(connected ? "Connected. Buttons work." : "Not connected. Buttons will not work.")
+            </strong>
+        </p>
+        <p>Clicks counted: <strong>@clicks</strong></p>
+        <button class="btn btn-primary" @onclick="() => clicks++">Click test</button>
+        <p class="text-muted small mt-3 mb-0">Page rendered at @DateTime.UtcNow.ToString("HH:mm:ss") UTC.</p>
+    </div>
+</section>
+
+@code {
+    private bool connected;
+    private int clicks;
+
+    // Runs only once the live connection exists.
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender) { connected = true; StateHasChanged(); }
+    }
+}

@@ -6,7 +6,8 @@ COPY src/NFMS.Infrastructure/NFMS.Infrastructure.csproj src/NFMS.Infrastructure/
 COPY src/NFMS.Web/NFMS.Web.csproj src/NFMS.Web/
 RUN dotnet restore src/NFMS.Web/NFMS.Web.csproj
 COPY src/ src/
-RUN dotnet publish src/NFMS.Web/NFMS.Web.csproj -c Release -o /app --no-restore
+RUN dotnet publish src/NFMS.Web/NFMS.Web.csproj -c Release -o /app /p:UseAppHost=false
+RUN echo "---- Blazor script files in the published output ----" && find /app -name "blazor.web*" | head -20
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app

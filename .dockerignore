@@ -1,12 +1,8 @@
-﻿bin/
-obj/
+﻿**/bin/
+**/obj/
 .git/
 .vs/
-logs/
+**/logs/
 backups/
 .env
 tests/
-**/bin/
-**/obj/
-.vs/
-*.user
