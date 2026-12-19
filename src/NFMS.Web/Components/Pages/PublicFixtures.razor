@@ -5,7 +5,7 @@
 
 <PageTitle>Upcoming fixtures</PageTitle>
 <h3>Upcoming fixtures</h3>
-<p><a href="/results">Completed results</a> | <a href="/">Home</a></p>
+<div class="page-actions mb-3"><a class="btn btn-outline-primary btn-sm" href="/results">Results</a><a class="btn btn-primary btn-sm" href="/fixtures">Fixtures</a></div>
 
 @if (data is not null && opts is not null)
 {
@@ -30,3 +30,4 @@
         data = await PublicSvc.GetFixturesAsync(PublicQuery.ToFilter(Country, Team, From, To, PageNo));
     }
 }
+

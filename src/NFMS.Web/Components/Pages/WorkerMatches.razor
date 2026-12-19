@@ -9,7 +9,6 @@
 <PageTitle>My assigned matches</PageTitle>
 
 <h3>My assigned matches</h3>
-<p><a href="/me">Back to my account</a></p>
 
 <table class="table table-sm align-middle">
     <thead><tr><th>Match</th><th>Kickoff (UTC)</th><th>Venue</th><th>Status</th><th></th></tr></thead>
@@ -50,3 +49,4 @@
     protected override async Task OnInitializedAsync() =>
         rows = await ResultSvc.ListAssignedAsync();
 }
+

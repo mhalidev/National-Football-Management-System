@@ -3,46 +3,138 @@
 @using Microsoft.EntityFrameworkCore
 @using NFMS.Application.Abstractions
 @using NFMS.Domain.Entities
+@using NFMS.Domain.Enums
 @using NFMS.Infrastructure.Persistence
 @inject NfmsDbContext Db
 @inject ICurrentUser Me
 
 <PageTitle>My team</PageTitle>
 
-<h3>My team</h3>
-<p><a href="/my-team/roster">Manage roster</a> | <a href="/my-team/invitations">Match invitations</a> | <a href="/my-team/fixtures">Fixtures</a> | <a href="/my-team/coaches">Coaching staff</a></p>
-
 @if (team is null)
 {
-    <p>No team found for your account.</p>
+    <PageHeader Title="My team" />
+    <div class="alert alert-warning">No team was found for your account.</div>
 }
 else
 {
-    <table class="table table-sm" style="max-width:480px">
-        <tr><th>Name</th><td>@team.Name</td></tr>
-        <tr><th>Country</th><td>@team.Country.Name</td></tr>
-        <tr><th>City</th><td>@team.City</td></tr>
-        <tr><th>Home venue</th><td>@team.HomeVenue</td></tr>
-        <tr><th>Status</th><td><strong>@team.Status</strong></td></tr>
-    </table>
+    <PageHeader Title="@team.Name" Subtitle="@Subtitle">
+        <Actions>
+            <span class="badge @StatusClass">@team.Status</span>
+            <a class="btn btn-primary" href="/my-team/invitations">Match invitations</a>
+        </Actions>
+    </PageHeader>
 
-    @if (team.Status == NFMS.Domain.Enums.TeamStatus.Pending)
+    @if (team.Status == TeamStatus.Pending)
     {
-        <div class="alert alert-info">Waiting for Country Admin approval.</div>
+        <div class="alert alert-info">Your registration is waiting for approval by the country administrator. Rosters, coaches and invitations unlock once it is approved.</div>
     }
+    else if (team.Status == TeamStatus.Rejected)
+    {
+        <div class="alert alert-danger">Your registration was rejected. Contact the country administrator for details.</div>
+    }
+    else if (team.Status == TeamStatus.Suspended)
+    {
+        <div class="alert alert-warning">Your team is suspended. Rosters and invitations are read-only until it is reinstated.</div>
+    }
+    else if (team.Status == TeamStatus.Removed)
+    {
+        <div class="alert alert-danger">Your team has been removed from the national registry.</div>
+    }
+
+    <div class="kpis">
+        <a class="kpi" href="/my-team/roster"><div class="v">@players</div><div class="l">Active players</div></a>
+        <a class="kpi" href="/my-team/coaches"><div class="v">@(headCoach ? 1 : 0) + @specialists</div><div class="l">Head coach + specialists</div></a>
+        <a class="kpi @(waiting > 0 ? "warn" : "")" href="/my-team/invitations"><div class="v">@waiting</div><div class="l">Invitations waiting for your reply</div></a>
+        <a class="kpi" href="/my-team/fixtures"><div class="v">@next.Count</div><div class="l">Upcoming fixtures</div></a>
+    </div>
+
+    <div class="grid-2">
+        <section class="panel">
+            <div class="panel-head"><h2>Before your first match</h2></div>
+            <ul class="checklist">
+                <li class="@(players >= 11 ? "done" : "")">
+                    <span class="mark"></span>
+                    <div class="txt"><strong>Squad of at least 11 players</strong><span>@players added so far</span></div>
+                    <a href="/my-team/roster">Roster</a>
+                </li>
+                <li class="@(headCoach ? "done" : "")">
+                    <span class="mark"></span>
+                    <div class="txt"><strong>Head coach appointed</strong><span>Sets the lineup before each match</span></div>
+                    <a href="/my-team/coaches">Staff</a>
+                </li>
+                <li class="@(specialists > 0 ? "done" : "")">
+                    <span class="mark"></span>
+                    <div class="txt"><strong>At least one specialist coach</strong><span>Fitness, goalkeeping, tactical or medical reports</span></div>
+                    <a href="/my-team/coaches">Staff</a>
+                </li>
+            </ul>
+        </section>
+
+        <section class="panel">
+            <div class="panel-head"><h2>Next fixtures</h2><a href="/my-team/fixtures">All fixtures</a></div>
+            @if (next.Count == 0)
+            {
+                <div class="panel-empty">No fixtures yet. Send an invitation to another club to arrange a match.</div>
+            }
+            else
+            {
+                <table class="table table-sm align-middle">
+                    <thead><tr><th>Match</th><th>Kickoff (UTC)</th><th>Venue</th></tr></thead>
+                    <tbody>
+                    @foreach (var m in next)
+                    {
+                        <tr>
+                            <td><strong>@m.Home</strong> v <strong>@m.Away</strong></td>
+                            <td>@m.At.ToString("d MMM, HH:mm")</td>
+                            <td>@m.Venue</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            }
+        </section>
+    </div>
 }
 
 @code {
+    private record Fx(string Home, string Away, DateTime At, string Venue);
+
     private Team? team;
+    private int players, specialists, waiting;
+    private bool headCoach;
+    private List<Fx> next = new();
+
+    private string Subtitle => team is null ? "" :
+        string.Join(", ", new[] { team.City, team.Country?.Name }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+    private string StatusClass => team?.Status switch
+    {
+        TeamStatus.Active => "bg-success",
+        TeamStatus.Pending => "bg-warning text-dark",
+        TeamStatus.Suspended => "bg-secondary",
+        _ => "bg-danger"
+    };
 
     protected override async Task OnInitializedAsync()
     {
         var id = Me.TeamId;
-        team = await Db.Teams.AsNoTracking().Include(t => t.Country)
-            .FirstOrDefaultAsync(t => t.Id == id);
+        team = await Db.Teams.AsNoTracking().Include(t => t.Country).FirstOrDefaultAsync(t => t.Id == id);
+        if (team is null) return;
+
+        players = await Db.Players.CountAsync(p => p.IsActive);
+
+        var roles = await Db.Coaches.Where(c => c.IsActive).Select(c => c.Role).ToListAsync();
+        headCoach = roles.Any(r => r == CoachRole.Head);
+        specialists = roles.Count(r => r == CoachRole.Specialist);
+
+        waiting = await Db.MatchInvitations.CountAsync(i => i.ToTeamId == id && i.Status == InvitationStatus.Pending);
+
+        var now = DateTime.UtcNow;
+        next = await Db.Matches.AsNoTracking()
+            .Where(m => (m.HomeTeamId == id || m.AwayTeamId == id)
+                        && m.Status == MatchStatus.Scheduled && m.MatchDateUtc > now)
+            .OrderBy(m => m.MatchDateUtc).Take(5)
+            .Select(m => new Fx(m.HomeTeam.Name, m.AwayTeam.Name, m.MatchDateUtc, m.Venue))
+            .ToListAsync();
     }
 }
-
-
-
-

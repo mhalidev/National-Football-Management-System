@@ -13,7 +13,7 @@
 <PageTitle>Match invitations</PageTitle>
 
 <h3>Match invitations</h3>
-<p><a href="/my-team">Back to my team</a></p>
+<div class="mb-3"><a class="btn btn-outline-primary btn-sm" href="/my-team/fixtures">View fixtures</a></div>
 
 @if (teamStatus is not null && teamStatus != TeamStatus.Active)
 {
@@ -200,4 +200,5 @@
         _ => "bg-warning text-dark"
     };
 }
+
 

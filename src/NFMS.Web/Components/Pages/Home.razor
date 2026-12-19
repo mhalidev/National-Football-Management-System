@@ -1,18 +1,100 @@
 ﻿@page "/"
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@using NFMS.Application.Abstractions
+@using NFMS.Application.Features.Public
+@inject IPublicService PublicSvc
+@inject NavigationManager Nav
+@inject AuthenticationStateProvider AuthState
 
-<PageTitle>National Football Management System</PageTitle>
+<PageTitle>NFMS: matchday board</PageTitle>
 
-<h1>National Football Management System</h1>
-<p class="lead">Fixtures, results and club operations for national football.</p>
+@if (!redirecting)
+{
+    <div class="portal">
+        <div>
+            <PageHeader Title="Matchday board" Subtitle="Verified fixtures and results from clubs across the country." />
 
-<div class="d-flex gap-2 mb-4">
-    <a class="btn btn-primary" href="/fixtures">Upcoming fixtures</a>
-    <a class="btn btn-outline-primary" href="/results">Match results</a>
-</div>
+            <section class="panel">
+                <div class="panel-head">
+                    <h2>Upcoming fixtures</h2>
+                    <a href="/fixtures">All fixtures</a>
+                </div>
+                @if (fixtures is not null)
+                {
+                    <PublicMatchTable Page="fixtures" ShowScore="false" Target="/fixtures" Compact="true" />
+                }
+            </section>
 
-<AuthorizeView>
-    <Authorized><a href="/me">My account</a></Authorized>
-    <NotAuthorized>
-        <a href="/login">Sign in</a> | <a href="/register-team">Register your club</a>
-    </NotAuthorized>
-</AuthorizeView>
+            <section class="panel">
+                <div class="panel-head">
+                    <h2>Latest results</h2>
+                    <a href="/results">All results</a>
+                </div>
+                @if (results is not null)
+                {
+                    <PublicMatchTable Page="results" ShowScore="true" Target="/results" Compact="true" />
+                }
+            </section>
+        </div>
+
+        <aside>
+            <section class="panel">
+                <div class="panel-head"><h2>Sign in</h2></div>
+                <div class="panel-pad">
+                    <form method="post" action="/auth/login">
+                        <AntiforgeryToken />
+                        <div class="mb-3">
+                            <label class="form-label" for="email">Email</label>
+                            <input id="email" name="email" type="email" class="form-control" autocomplete="username" required />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="password">Password</label>
+                            <input id="password" name="password" type="password" class="form-control" autocomplete="current-password" required />
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100">Sign in</button>
+                    </form>
+                </div>
+            </section>
+
+            <section class="panel">
+                <div class="panel-head"><h2>New club?</h2></div>
+                <div class="panel-pad">
+                    <p class="mb-2">Register your club and a country administrator will review it. Once approved you can add your squad, coaches and invite other clubs.</p>
+                    <a class="btn btn-outline-primary w-100" href="/register-team">Register your club</a>
+                </div>
+            </section>
+        </aside>
+    </div>
+}
+
+@code {
+    private bool redirecting;
+    private PublicPage<PublicMatchRow>? results;
+    private PublicPage<PublicMatchRow>? fixtures;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        if (user.Identity?.IsAuthenticated == true)
+        {
+            redirecting = true;
+            Nav.NavigateTo(HomeFor(user));
+            return;
+        }
+
+        var filter = new PublicFilter(null, null, null, null, 1);
+        var r = await PublicSvc.GetResultsAsync(filter);
+        var f = await PublicSvc.GetFixturesAsync(filter);
+        results = new PublicPage<PublicMatchRow>(r.Total, 1, 1, r.Rows.Take(4).ToList());
+        fixtures = new PublicPage<PublicMatchRow>(f.Total, 1, 1, f.Rows.Take(4).ToList());
+    }
+
+    private static string HomeFor(ClaimsPrincipal u) =>
+        u.IsInRole("CountryAdmin") ? "/admin/dashboard" :
+        u.IsInRole("TeamOwner") ? "/my-team" :
+        u.IsInRole("HeadCoach") ? "/coach/oversight" :
+        u.IsInRole("SpecialistCoach") ? "/coach/reports" :
+        u.IsInRole("Player") ? "/player/reports" :
+        u.IsInRole("MatchDataWorker") ? "/worker/matches" : "/me";
+}

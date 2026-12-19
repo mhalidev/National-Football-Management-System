@@ -1,32 +1,42 @@
 ﻿@using NFMS.Application.Features.Public
 
-<table class="table table-sm align-middle">
-    <thead>
-        <tr><th>Kickoff (UTC)</th><th>Match</th>@if (ShowScore) {<th>Score</th>}<th>Venue</th><th>Type</th><th>Lineups</th><th></th></tr>
-    </thead>
-    <tbody>
-    @foreach (var m in Page.Rows)
-    {
-        <tr>
-            <td>@m.MatchDateUtc.ToString("yyyy-MM-dd HH:mm")</td>
-            <td>@m.Home vs @m.Away</td>
-            @if (ShowScore) { <td><strong>@m.HomeScore - @m.AwayScore</strong></td> }
-            <td>@m.Venue</td>
-            <td>@m.Kind</td>
-            <td>@(m.HomeLineupPublished && m.AwayLineupPublished ? "Published" : (m.HomeLineupPublished || m.AwayLineupPublished) ? "Partly" : "-")</td>
-            <td><a href="/match/@m.Id">Details</a></td>
-        </tr>
-    }
-    @if (Page.Rows.Count == 0)
-    {
-        <tr><td colspan="7" class="text-muted">Nothing to show.</td></tr>
-    }
-    </tbody>
-</table>
+@if (Page.Rows.Count == 0)
+{
+    <p class="empty">@(ShowScore ? "No results have been published for these filters." : "No fixtures are scheduled for these filters.")</p>
+}
+else
+{
+    <div class="match-list @(Compact ? "compact" : "")">
+        @foreach (var m in Page.Rows)
+        {
+            <article class="match-row">
+                <div class="mw">
+                    <strong>@m.MatchDateUtc.ToString("ddd d MMM")</strong>
+                    @(ShowScore ? "Full time" : "Kickoff " + m.MatchDateUtc.ToString("HH:mm") + " UTC")
+                </div>
+                <div class="mh">@m.Home</div>
+                <div class="ms @(ShowScore ? "" : "pending")">@(ShowScore ? m.HomeScore + " - " + m.AwayScore : "v")</div>
+                <div class="ma">@m.Away</div>
+                <div class="mm">
+                    <span>@m.Venue, @m.Kind</span>
+                    @if (m.HomeLineupPublished && m.AwayLineupPublished)
+                    {
+                        <span class="tag ok">Lineups published</span>
+                    }
+                    else if (m.HomeLineupPublished || m.AwayLineupPublished)
+                    {
+                        <span class="tag">One lineup published</span>
+                    }
+                    <a href="/match/@m.Id">Match details</a>
+                </div>
+            </article>
+        }
+    </div>
+}
 
 @if (Page.Pages > 1)
 {
-    <div class="d-flex align-items-center gap-2">
+    <div class="d-flex align-items-center gap-2 mt-3">
         @if (Page.PageNo > 1) { <a class="btn btn-outline-primary btn-sm" href="@Link(Page.PageNo - 1)">Previous</a> }
         <span>Page @Page.PageNo of @Page.Pages</span>
         @if (Page.PageNo < Page.Pages) { <a class="btn btn-outline-primary btn-sm" href="@Link(Page.PageNo + 1)">Next</a> }
@@ -34,6 +44,7 @@
 }
 
 @code {
+    [Parameter] public bool Compact { get; set; }
     [Parameter, EditorRequired] public PublicPage<PublicMatchRow> Page { get; set; } = default!;
     [Parameter] public bool ShowScore { get; set; }
     [Parameter, EditorRequired] public string Target { get; set; } = "/";
@@ -44,3 +55,4 @@
 
     private string Link(int n) => $"{Target}?country={Country}&team={Team}&from={From}&to={To}&page={n}";
 }
+

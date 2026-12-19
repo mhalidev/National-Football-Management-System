@@ -12,8 +12,13 @@
 {
     <div class="alert alert-success">
         Registration submitted. Your team is <strong>Pending</strong> until a Country Admin approves it.
-        You can <a href="/login">sign in</a> now to check its status.
+        Sign in to check its status.
     </div>
+}
+
+@if (Done is not null)
+{
+    <p><a class="btn btn-primary" href="/login">Sign in</a></p>
 }
 
 @if (Error is not null)
@@ -80,3 +85,4 @@
     protected override async Task OnInitializedAsync() =>
         countries = await Db.Countries.AsNoTracking().OrderBy(c => c.Name).ToListAsync();
 }
+

@@ -4,80 +4,105 @@
 @using NFMS.Application.Features.Dashboard
 @inject IDashboardService Dashboard
 
-<PageTitle>Country dashboard</PageTitle>
+<PageTitle>Dashboard</PageTitle>
 
 @if (data is null)
 {
-    <p>No dashboard available for your account.</p>
+    <PageHeader Title="Dashboard" />
+    <div class="alert alert-warning">No dashboard is available for your account.</div>
 }
 else
 {
-    <h3>@data.CountryName: national dashboard</h3>
-    <p><a href="/admin/teams">Manage teams and approvals</a> | <a href="/admin/matches">Match directory</a> | <a href="/admin/workers">Match data workers</a></p>
+    <PageHeader Title="@Heading" Subtitle="Registrations, fixtures and results for your country.">
+        <Actions>
+            <a class="btn btn-outline-primary" href="/admin/workers">Assign workers</a>
+            <a class="btn btn-primary" href="/admin/teams">Review teams</a>
+        </Actions>
+    </PageHeader>
 
-    <div class="row g-3 mb-4">
-        <div class="col-6 col-md-4 col-lg-2"><div class="card text-center"><div class="card-body">
-            <div class="fs-2">@data.ActiveTeams</div><div class="text-muted">Active teams</div></div></div></div>
-        <div class="col-6 col-md-4 col-lg-2"><div class="card text-center @(data.PendingTeams > 0 ? "border-warning" : "")"><div class="card-body">
-            <div class="fs-2">@data.PendingTeams</div><div class="text-muted">Pending approvals</div></div></div></div>
-        <div class="col-6 col-md-4 col-lg-2"><div class="card text-center"><div class="card-body">
-            <div class="fs-2">@data.SuspendedTeams</div><div class="text-muted">Suspended</div></div></div></div>
-        <div class="col-6 col-md-4 col-lg-2"><div class="card text-center"><div class="card-body">
-            <div class="fs-2">@data.UpcomingMatches</div><div class="text-muted">Upcoming matches</div></div></div></div>
-        <div class="col-6 col-md-4 col-lg-2"><div class="card text-center"><div class="card-body">
-            <div class="fs-2">@data.AwaitingDataMatches</div><div class="text-muted">Awaiting data</div></div></div></div>
-        <div class="col-6 col-md-4 col-lg-2"><div class="card text-center"><div class="card-body">
-            <div class="fs-2">@data.CompletedMatches</div><div class="text-muted">Completed</div></div></div></div>
+    <div class="kpis">
+        <a class="kpi @(data.PendingTeams > 0 ? "warn" : "")" href="/admin/teams">
+            <div class="v">@data.PendingTeams</div><div class="l">Registrations awaiting approval</div>
+        </a>
+        <a class="kpi @(data.AwaitingDataMatches > 0 ? "warn" : "")" href="/admin/workers">
+            <div class="v">@data.AwaitingDataMatches</div><div class="l">Matches awaiting results</div>
+        </a>
+        <a class="kpi ok" href="/admin/teams">
+            <div class="v">@data.ActiveTeams</div><div class="l">Active teams</div>
+        </a>
+        <a class="kpi" href="/admin/matches">
+            <div class="v">@data.UpcomingMatches</div><div class="l">Upcoming matches</div>
+        </a>
+        <a class="kpi" href="/admin/matches">
+            <div class="v">@data.CompletedMatches</div><div class="l">Completed matches</div>
+        </a>
+        <a class="kpi @(data.SuspendedTeams > 0 ? "bad" : "")" href="/admin/teams">
+            <div class="v">@data.SuspendedTeams</div><div class="l">Suspended teams</div>
+        </a>
     </div>
 
-    <div class="row">
-        <div class="col-lg-6">
-            <h5>Oldest pending registrations</h5>
+    <div class="grid-2">
+        <section class="panel">
+            <div class="panel-head">
+                <h2>Waiting for approval</h2>
+                <a href="/admin/teams">Open queue</a>
+            </div>
             @if (data.OldestPending.Count == 0)
             {
-                <p class="text-muted">No pending teams.</p>
+                <div class="panel-empty">Nothing waiting. New registrations will appear here.</div>
             }
             else
             {
-                <table class="table table-sm">
-                    <thead><tr><th>Team</th><th>City</th><th>Registered (UTC)</th></tr></thead>
+                <table class="table table-sm align-middle">
+                    <thead><tr><th>Team</th><th>City</th><th>Registered</th><th></th></tr></thead>
                     <tbody>
                     @foreach (var t in data.OldestPending)
                     {
-                        <tr><td>@t.Name</td><td>@t.City</td><td>@t.RegisteredAtUtc.ToString("yyyy-MM-dd HH:mm")</td></tr>
+                        <tr>
+                            <td><strong>@t.Name</strong></td>
+                            <td>@t.City</td>
+                            <td>@t.RegisteredAtUtc.ToString("d MMM, HH:mm")</td>
+                            <td class="text-end"><a class="btn btn-outline-primary btn-sm" href="/admin/teams">Review</a></td>
+                        </tr>
                     }
                     </tbody>
                 </table>
             }
-        </div>
-        <div class="col-lg-6">
-            <h5>Next fixtures</h5>
+        </section>
+
+        <section class="panel">
+            <div class="panel-head">
+                <h2>Next fixtures</h2>
+                <a href="/admin/matches">All matches</a>
+            </div>
             @if (data.NextFixtures.Count == 0)
             {
-                <p class="text-muted">No upcoming fixtures.</p>
+                <div class="panel-empty">No fixtures scheduled. Fixtures appear when clubs accept invitations.</div>
             }
             else
             {
-                <table class="table table-sm">
+                <table class="table table-sm align-middle">
                     <thead><tr><th>Match</th><th>Kickoff (UTC)</th><th>Venue</th></tr></thead>
                     <tbody>
                     @foreach (var m in data.NextFixtures)
                     {
-                        <tr><td>@m.HomeTeam vs @m.AwayTeam</td><td>@m.MatchDateUtc.ToString("yyyy-MM-dd HH:mm")</td><td>@m.Venue</td></tr>
+                        <tr>
+                            <td><strong>@m.HomeTeam</strong> v <strong>@m.AwayTeam</strong></td>
+                            <td>@m.MatchDateUtc.ToString("d MMM, HH:mm")</td>
+                            <td>@m.Venue</td>
+                        </tr>
                     }
                     </tbody>
                 </table>
             }
-        </div>
+        </section>
     </div>
 }
 
 @code {
     private CountryDashboardDto? data;
+    private string Heading => data is null ? "Dashboard" : data.CountryName + " dashboard";
 
     protected override async Task OnInitializedAsync() =>
         data = await Dashboard.GetCountryDashboardAsync();
 }
-
-
-

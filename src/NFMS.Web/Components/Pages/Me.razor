@@ -1,28 +1,27 @@
 ﻿@page "/me"
 @attribute [Authorize]
+@using System.Security.Claims
 
-<PageTitle>My account</PageTitle>
+<PageTitle>Account</PageTitle>
 
-<h3>My account</h3>
+<PageHeader Title="Account" Subtitle="Your sign-in details and role." />
 
-<AuthorizeView>
-    <Authorized>
-        <p>Signed in as: <strong>@context.User.Identity?.Name</strong></p>
-        <p>Roles: @string.Join(", ", context.User.Claims.Where(c => c.Type == System.Security.Claims.ClaimTypes.Role).Select(c => c.Value))</p>
-        <AuthorizeView Roles="SpecialistCoach" Context="coachCtx"><p><a href="/coach/reports">Player reports</a></p></AuthorizeView>
-        <AuthorizeView Roles="HeadCoach" Context="headCtx"><p><a href="/coach/oversight">Coaching oversight</a> | <a href="/coach/lineup">Lineup builder</a></p></AuthorizeView>
-        <AuthorizeView Roles="MatchDataWorker" Context="workerCtx"><p><a href="/worker/matches">My assigned matches</a></p></AuthorizeView>
-        <p><a href="/notifications">Notifications</a> | <a href="/fixtures">Fixtures</a> | <a href="/results">Results</a></p>
-        <AuthorizeView Roles="Player" Context="playerCtx"><p><a href="/player/reports">My reports</a></p></AuthorizeView>
-        <AuthorizeView Roles="HeadCoach,SpecialistCoach" Context="notifyCtx"><p><a href="/coach/notify">Send alert to players</a></p></AuthorizeView>
-        <form method="post" action="/auth/logout">
-            <AntiforgeryToken />
-            <button type="submit" class="btn btn-secondary">Sign out</button>
-        </form>
-    </Authorized>
+<AuthorizeView Context="auth">
+    <section class="panel" style="max-width:34rem">
+        <div class="panel-head"><h2>Signed in</h2></div>
+        <table class="table table-sm mb-0">
+            <tbody>
+                <tr><th scope="row">Email</th><td>@auth.User.Identity?.Name</td></tr>
+                <tr><th scope="row">Role</th><td>@string.Join(", ", auth.User.Claims.Where(c => c.Type == ClaimTypes.Role).Select(c => c.Value))</td></tr>
+            </tbody>
+        </table>
+        <div class="panel-pad d-flex gap-2 flex-wrap">
+            <a class="btn btn-primary" href="/">Go to my workspace</a>
+            <a class="btn btn-outline-primary" href="/notifications">Notifications</a>
+            <form method="post" action="/auth/logout">
+                <AntiforgeryToken />
+                <button type="submit" class="btn btn-outline-danger">Sign out</button>
+            </form>
+        </div>
+    </section>
 </AuthorizeView>
-
-
-
-
-

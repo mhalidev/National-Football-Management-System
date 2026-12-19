@@ -12,7 +12,7 @@
 <PageTitle>Match data workers</PageTitle>
 
 <h3>Match data workers</h3>
-<p><a href="/admin/dashboard">Back to dashboard</a> | <a href="/admin/matches">Match directory</a></p>
+<div class="mb-3"><a class="btn btn-outline-primary btn-sm" href="/admin/matches">View matches</a></div>
 
 @if (message is not null)
 {
@@ -161,3 +161,4 @@
         await LoadAsync();
     }
 }
+

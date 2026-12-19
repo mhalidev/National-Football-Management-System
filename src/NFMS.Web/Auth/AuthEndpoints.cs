@@ -20,7 +20,7 @@ public static class AuthEndpoints
             var result = await signInManager.PasswordSignInAsync(
                 user, password, isPersistent: false, lockoutOnFailure: true);
 
-            return result.Succeeded ? Results.Redirect("/me") : Results.Redirect("/login?error=1");
+            return result.Succeeded ? Results.Redirect("/") : Results.Redirect("/login?error=1");
         });
 
         app.MapPost("/auth/logout", async (SignInManager<ApplicationUser> signInManager) =>
@@ -32,3 +32,4 @@ public static class AuthEndpoints
         return app;
     }
 }
+

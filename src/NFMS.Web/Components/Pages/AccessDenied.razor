@@ -2,22 +2,22 @@
 
 <PageTitle>Access denied</PageTitle>
 
-<h3>Access denied</h3>
-
-<AuthorizeView>
-    <Authorized>
-        <div class="alert alert-warning">
-            You are signed in as <strong>@context.User.Identity?.Name</strong>, but this account
-            does not have permission to open that page.
-            Roles: @string.Join(", ", context.User.Claims.Where(c => c.Type == System.Security.Claims.ClaimTypes.Role).Select(c => c.Value))
-        </div>
-        <p><a href="/me">My account</a> | <a href="/policies">Policy check</a></p>
-        <form method="post" action="/auth/logout">
-            <AntiforgeryToken />
-            <button type="submit" class="btn btn-secondary">Sign out and use another account</button>
-        </form>
-    </Authorized>
-    <NotAuthorized>
-        <p>Please <a href="/login">sign in</a>.</p>
-    </NotAuthorized>
-</AuthorizeView>
+<div class="auth-card">
+    <h3>You don't have access to that page</h3>
+    <AuthorizeView>
+        <Authorized>
+            <p>You are signed in as <strong>@context.User.Identity?.Name</strong>. That page belongs to a different role.</p>
+            <div class="d-flex gap-2 flex-wrap">
+                <a class="btn btn-primary" href="/">Go to my workspace</a>
+                <form method="post" action="/auth/logout">
+                    <AntiforgeryToken />
+                    <button type="submit" class="btn btn-outline-secondary">Sign out</button>
+                </form>
+            </div>
+        </Authorized>
+        <NotAuthorized>
+            <p>Sign in to continue.</p>
+            <a class="btn btn-primary" href="/login">Sign in</a>
+        </NotAuthorized>
+    </AuthorizeView>
+</div>

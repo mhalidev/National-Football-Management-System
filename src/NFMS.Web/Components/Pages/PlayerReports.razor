@@ -9,7 +9,6 @@
 
 <PageTitle>My reports</PageTitle>
 <h3>My reports @(name is null ? "" : "- " + name)</h3>
-<p><a href="/me">My account</a> | <a href="/notifications">Notifications</a></p>
 
 @if (name is null)
 {
@@ -104,3 +103,4 @@ else
         return sb.ToString().Trim();
     }
 }
+

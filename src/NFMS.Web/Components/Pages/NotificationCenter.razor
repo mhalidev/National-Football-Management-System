@@ -11,7 +11,6 @@
 
 <PageTitle>Notifications</PageTitle>
 <h3>Notifications @(unread > 0 ? $"({unread} new)" : "")</h3>
-<p><a href="/me">My account</a></p>
 
 @if (unread > 0)
 {
@@ -70,3 +69,4 @@
 
     public void Dispose() => sub?.Dispose();
 }
+

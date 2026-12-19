@@ -1,0 +1,11 @@
+﻿<NavLink class="side-link" href="@Href" Match="@Match">
+    <Icon Name="@Icon" />
+    <span>@ChildContent</span>
+</NavLink>
+
+@code {
+    [Parameter, EditorRequired] public string Href { get; set; } = "/";
+    [Parameter] public string Icon { get; set; } = "grid";
+    [Parameter] public NavLinkMatch Match { get; set; } = NavLinkMatch.Prefix;
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

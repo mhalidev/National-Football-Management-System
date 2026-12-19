@@ -1,23 +1,156 @@
 ﻿@inherits LayoutComponentBase
 
-<div class="page">
-    <div class="sidebar">
-        <NavMenu />
-    </div>
+<AuthorizeView>
+    <Authorized Context="auth">
+        <div class="app">
+            <input type="checkbox" id="sidetoggle" class="navtoggle" aria-label="Show menu" />
 
-    <main>
-        <div class="top-row px-4">
-            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
+            <aside class="sidebar" aria-label="Main navigation">
+                <a class="brand" href="/">
+                    <svg width="32" height="22" viewBox="0 0 32 22" aria-hidden="true">
+                        <rect x="1" y="1" width="30" height="20" rx="1" fill="none" stroke="currentColor" stroke-width="1.6" />
+                        <line x1="16" y1="1" x2="16" y2="21" stroke="currentColor" stroke-width="1.6" />
+                        <circle cx="16" cy="11" r="4" fill="none" stroke="currentColor" stroke-width="1.6" />
+                    </svg>
+                    <span class="name">NFMS</span>
+                </a>
+
+                <nav>
+                    <AuthorizeView Roles="CountryAdmin" Context="adm">
+                        <div class="side-group">
+                            <div class="side-group-title">Overview</div>
+                            <SideLink Href="/admin/dashboard" Icon="grid">Dashboard</SideLink>
+                        </div>
+                        <div class="side-group">
+                            <div class="side-group-title">Competition</div>
+                            <SideLink Href="/admin/teams" Icon="users">Teams</SideLink>
+                            <SideLink Href="/admin/matches" Icon="calendar">Matches</SideLink>
+                            <SideLink Href="/admin/workers" Icon="clipboard">Match data workers</SideLink>
+                        </div>
+                    </AuthorizeView>
+
+                    <AuthorizeView Roles="TeamOwner" Context="own">
+                        <div class="side-group">
+                            <div class="side-group-title">Club</div>
+                            <SideLink Href="/my-team" Icon="grid" Match="NavLinkMatch.All">Overview</SideLink>
+                            <SideLink Href="/my-team/roster" Icon="users">Roster</SideLink>
+                            <SideLink Href="/my-team/coaches" Icon="award">Coaching staff</SideLink>
+                        </div>
+                        <div class="side-group">
+                            <div class="side-group-title">Matches</div>
+                            <SideLink Href="/my-team/invitations" Icon="mail">Invitations</SideLink>
+                            <SideLink Href="/my-team/fixtures" Icon="calendar">My fixtures</SideLink>
+                        </div>
+                    </AuthorizeView>
+
+                    <AuthorizeView Roles="HeadCoach" Context="head">
+                        <div class="side-group">
+                            <div class="side-group-title">Coaching</div>
+                            <SideLink Href="/coach/oversight" Icon="eye">Oversight</SideLink>
+                            <SideLink Href="/coach/lineup" Icon="layout">Lineup builder</SideLink>
+                            <SideLink Href="/coach/notify" Icon="send">Send alert</SideLink>
+                        </div>
+                    </AuthorizeView>
+
+                    <AuthorizeView Roles="SpecialistCoach" Context="spec">
+                        <div class="side-group">
+                            <div class="side-group-title">Coaching</div>
+                            <SideLink Href="/coach/reports" Icon="file">Player reports</SideLink>
+                            <SideLink Href="/coach/notify" Icon="send">Send alert</SideLink>
+                        </div>
+                    </AuthorizeView>
+
+                    <AuthorizeView Roles="Player" Context="ply">
+                        <div class="side-group">
+                            <div class="side-group-title">Player</div>
+                            <SideLink Href="/player/reports" Icon="file">My reports</SideLink>
+                        </div>
+                    </AuthorizeView>
+
+                    <AuthorizeView Roles="MatchDataWorker" Context="wrk">
+                        <div class="side-group">
+                            <div class="side-group-title">Match data</div>
+                            <SideLink Href="/worker/matches" Icon="clipboard">Assigned matches</SideLink>
+                        </div>
+                    </AuthorizeView>
+
+                    <div class="side-group">
+                        <div class="side-group-title">Public site</div>
+                        <SideLink Href="/fixtures" Icon="calendar">Fixtures</SideLink>
+                        <SideLink Href="/results" Icon="bars">Results</SideLink>
+                    </div>
+                </nav>
+
+                <div class="side-foot">
+                    <div class="userbox">
+                        <div class="nm">@auth.User.Identity?.Name</div>
+                        <div class="rl">@RoleLabel(auth.User)</div>
+                    </div>
+                    <SideLink Href="/notifications" Icon="bell">Notifications</SideLink>
+                    <SideLink Href="/me" Icon="user">Account</SideLink>
+                    <form method="post" action="/auth/logout">
+                        <AntiforgeryToken />
+                        <button type="submit" class="side-link"><Icon Name="logout" /><span>Sign out</span></button>
+                    </form>
+                </div>
+            </aside>
+
+            <label for="sidetoggle" class="scrim" aria-label="Close menu"></label>
+
+            <div class="main-col">
+                <header class="topbar">
+                    <label for="sidetoggle" class="menu-btn" aria-label="Open menu"><Icon Name="menu" /></label>
+                    <span class="grow"></span>
+                    <a class="top-link" href="/notifications"><Icon Name="bell" /> Notifications</a>
+                    <span class="top-user">@auth.User.Identity?.Name</span>
+                </header>
+                <main class="content">
+                    @Body
+                </main>
+            </div>
         </div>
+    </Authorized>
 
-        <article class="content px-4">
-            @Body
-        </article>
-    </main>
-</div>
+    <NotAuthorized>
+        <div class="shell">
+            <header class="site-header">
+                <div class="bar">
+                    <a class="brand" href="/">
+                        <svg width="32" height="22" viewBox="0 0 32 22" aria-hidden="true">
+                            <rect x="1" y="1" width="30" height="20" rx="1" fill="none" stroke="currentColor" stroke-width="1.6" />
+                            <line x1="16" y1="1" x2="16" y2="21" stroke="currentColor" stroke-width="1.6" />
+                            <circle cx="16" cy="11" r="4" fill="none" stroke="currentColor" stroke-width="1.6" />
+                        </svg>
+                        <span class="name">NFMS</span>
+                        <span class="sub">National Football Management System</span>
+                    </a>
+                    <nav class="site-nav" aria-label="Public" style="display:flex">
+                        <NavLink href="/fixtures">Fixtures</NavLink>
+                        <NavLink href="/results">Results</NavLink>
+                        <NavLink href="/login">Sign in</NavLink>
+                        <NavLink class="cta" href="/register-team">Register your club</NavLink>
+                    </nav>
+                </div>
+            </header>
+            <main class="page">
+                @Body
+            </main>
+        </div>
+    </NotAuthorized>
+</AuthorizeView>
 
 <div id="blazor-error-ui" data-nosnippet>
     An unhandled error has occurred.
     <a href="." class="reload">Reload</a>
-    <span class="dismiss">🗙</span>
+    <span class="dismiss">&#128473;</span>
 </div>
+
+@code {
+    private static string RoleLabel(System.Security.Claims.ClaimsPrincipal u) =>
+        u.IsInRole("CountryAdmin") ? "Country administrator" :
+        u.IsInRole("TeamOwner") ? "Club owner" :
+        u.IsInRole("HeadCoach") ? "Head coach" :
+        u.IsInRole("SpecialistCoach") ? "Specialist coach" :
+        u.IsInRole("Player") ? "Player" :
+        u.IsInRole("MatchDataWorker") ? "Match data worker" : "Member";
+}

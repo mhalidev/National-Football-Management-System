@@ -4,7 +4,7 @@
 @inject IPublicService PublicSvc
 
 <PageTitle>Match details</PageTitle>
-<p><a href="/results">Results</a> | <a href="/fixtures">Fixtures</a></p>
+<div class="page-actions mb-3"><a class="btn btn-outline-primary btn-sm" href="/results">Results</a><a class="btn btn-outline-primary btn-sm" href="/fixtures">Fixtures</a></div>
 
 @if (loaded && m is null)
 {
@@ -66,3 +66,4 @@ else if (m is not null)
         loaded = true;
     }
 }
+
