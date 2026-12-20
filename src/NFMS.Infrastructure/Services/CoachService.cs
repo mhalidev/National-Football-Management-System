@@ -85,8 +85,6 @@ public class CoachService : ICoachService
             throw;
         }
 
-        var title = r.Role == CoachRole.Head ? "head coach" : $"{specialty.ToString().ToLower()} coach";
-        await _members.InviteAsync(account, $"{team.Name} as {title}", ct);
         return RosterResult.Ok();
     }
 
@@ -116,3 +114,4 @@ public class CoachService : ICoachService
         return RosterResult.Ok();
     }
 }
+

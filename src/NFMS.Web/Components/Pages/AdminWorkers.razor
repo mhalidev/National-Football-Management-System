@@ -40,7 +40,7 @@
         <input class="form-control" maxlength="150" @bind="fullName" /></div>
     <div class="mb-2"><label class="form-label">Login email</label>
         <input class="form-control" type="email" @bind="email" /></div>
-    <p class="form-text mb-3">They get an email with a code to activate the account and choose their own password. Use a real email address.</p>
+    <p class="form-text mb-3">No email is sent. Tell them to open the site and choose Continue with Google using exactly this email address, which must belong to a Google account. Their first sign-in activates the account.</p>
     <button class="btn btn-primary" @onclick="AddAsync" disabled="@busy">Add worker</button>
 </div>
 
@@ -159,5 +159,6 @@
         await LoadAsync();
     }
 }
+
 
 

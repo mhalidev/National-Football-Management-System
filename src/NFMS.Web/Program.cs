@@ -36,6 +36,7 @@ if (!string.IsNullOrWhiteSpace(keysPath))
 
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 builder.Services.AddCascadingAuthenticationState();
+builder.Services.AddSingleton<NFMS.Web.Auth.RegistrationTicket>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddInfrastructure(builder.Configuration);
@@ -138,7 +139,6 @@ app.MapStaticAssets();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 app.MapAuthEndpoints();
 app.MapRegistrationEndpoints();
-app.MapOtpEndpoints();
 app.MapGoogleEndpoints();
 
 app.MapHealthChecks("/health", new HealthCheckOptions
@@ -159,6 +159,7 @@ await IdentitySeeder.SeedAsync(app.Services, app.Configuration);
 await DemoSeeder.SeedAsync(app.Services, app.Configuration);
 
 app.Run();
+
 
 
 

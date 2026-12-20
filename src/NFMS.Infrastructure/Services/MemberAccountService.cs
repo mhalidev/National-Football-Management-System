@@ -2,20 +2,19 @@
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Identity;
 using NFMS.Application.Abstractions;
-using NFMS.Domain.Enums;
 using NFMS.Infrastructure.Identity;
 
 namespace NFMS.Infrastructure.Services;
 
-// Creates club members (players, coaches, workers) who must activate their own account by email code.
+// Creates club members (players, coaches, workers). They sign in with Google using this email,
+// which activates the account. The password below is random and never known to anyone.
 public class MemberAccountService
 {
     private readonly UserManager<ApplicationUser> _users;
     private readonly IEmailPolicy _policy;
-    private readonly IOtpService _otp;
 
-    public MemberAccountService(UserManager<ApplicationUser> users, IEmailPolicy policy, IOtpService otp)
-    { _users = users; _policy = policy; _otp = otp; }
+    public MemberAccountService(UserManager<ApplicationUser> users, IEmailPolicy policy)
+    { _users = users; _policy = policy; }
 
     public async Task<(ApplicationUser? User, string? Error)> CreateAsync(
         string email, string fullName, string role, IEnumerable<Claim> claims, CancellationToken ct)
@@ -26,7 +25,7 @@ public class MemberAccountService
             return (null, "An account with this email already exists.");
 
         var account = new ApplicationUser { UserName = email, Email = email, EmailConfirmed = false, FullName = fullName };
-        var created = await _users.CreateAsync(account, RandomPassword());
+        var created = await _users.CreateAsync(account, "Aa1!" + Convert.ToBase64String(RandomNumberGenerator.GetBytes(24)));
         if (!created.Succeeded) return (null, string.Join(" ", created.Errors.Select(e => e.Description)));
 
         try
@@ -45,11 +44,4 @@ public class MemberAccountService
     }
 
     public Task DeleteAsync(ApplicationUser user) => _users.DeleteAsync(user);
-
-    // "invitation" completes the sentence "You've been added to ...".
-    public Task<OtpSendStatus> InviteAsync(ApplicationUser user, string invitation, CancellationToken ct) =>
-        _otp.SendAsync(user.Id, user.Email!, user.FullName, OtpPurpose.SetPassword, invitation, ct);
-
-    // Nobody knows this password: the member sets their own through the emailed code.
-    private static string RandomPassword() => "Aa1!" + Convert.ToBase64String(RandomNumberGenerator.GetBytes(24));
 }

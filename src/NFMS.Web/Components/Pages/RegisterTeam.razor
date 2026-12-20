@@ -2,87 +2,80 @@
 @using Microsoft.EntityFrameworkCore
 @using NFMS.Domain.Entities
 @using NFMS.Infrastructure.Persistence
+@using NFMS.Web.Auth
 @inject NfmsDbContext Db
+@inject RegistrationTicket Tickets
 
-<PageTitle>Register your team</PageTitle>
+<PageTitle>Register your club</PageTitle>
 
-<h3>Register your club</h3>
+<div class="auth-card" style="max-width:34rem">
+    <h3>Register your club</h3>
 
-@if (Done is not null)
-{
-    <div class="alert alert-success">
-        Registration submitted. Your team is <strong>Pending</strong> until a Country Admin approves it.
-        Sign in to check its status.
-    </div>
-}
+    @if (Error is not null)
+    {
+        <div class="alert alert-danger">@Error</div>
+    }
 
-@if (Done is not null)
-{
-    <p><a class="btn btn-primary" href="/login">Sign in</a></p>
-}
+    @if (ticket is null)
+    {
+        <p class="text-muted">
+            First confirm your email address by signing in with Google. We only accept real, verified
+            addresses, and we never see your Google password.
+        </p>
+        <GoogleButton Href="/auth/google?intent=register" Style="primary" />
+        <a class="btn btn-outline-secondary w-100 mt-2" href="/login">I already have an account</a>
+    }
+    else
+    {
+        <div class="alert alert-success">Email verified by Google: <strong>@ticket.Email</strong></div>
 
-@if (Error is not null)
-{
-    <div class="alert alert-danger">@Error</div>
-}
-
-<form method="post" action="/auth/register-team" style="max-width:420px">
-    <AntiforgeryToken />
-
-    <div class="mb-3">
-        <label class="form-label">Country</label>
-        <select name="countryId" class="form-select" required>
-            <option value="">Select a country</option>
-            @foreach (var c in countries)
-            {
-                <option value="@c.Id">@c.Name</option>
-            }
-        </select>
-    </div>
-    <div class="mb-3">
-        <label class="form-label">Team name</label>
-        <input name="teamName" class="form-control" maxlength="150" required />
-    </div>
-    <div class="mb-3">
-        <label class="form-label">City</label>
-        <input name="city" class="form-control" maxlength="100" />
-    </div>
-    <div class="mb-3">
-        <label class="form-label">Home venue</label>
-        <input name="homeVenue" class="form-control" maxlength="150" />
-    </div>
-
-    <hr />
-    <h5>Owner account</h5>
-
-    <div class="mb-3">
-        <label class="form-label">Your full name</label>
-        <input name="ownerName" class="form-control" maxlength="150" required />
-    </div>
-    <div class="mb-3">
-        <label class="form-label">Email</label>
-        <input name="email" type="email" class="form-control" required />
-    </div>
-    <div class="mb-3">
-        <label class="form-label">Password</label>
-        <input name="password" type="password" class="form-control" required />
-        <div class="form-text">At least 8 characters with an uppercase letter, a lowercase letter, a digit and a symbol.</div>
-    </div>
-    <div class="mb-3">
-        <label class="form-label">Confirm password</label>
-        <input name="confirmPassword" type="password" class="form-control" required />
-    </div>
-
-    <button type="submit" class="btn btn-primary">Submit registration</button>
-</form>
+        <form method="post" action="/auth/register-team">
+            <AntiforgeryToken />
+            <div class="mb-3">
+                <label class="form-label" for="countryId">Country</label>
+                <select id="countryId" name="countryId" class="form-select" required>
+                    <option value="">Select a country</option>
+                    @foreach (var c in countries)
+                    {
+                        <option value="@c.Id">@c.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="teamName">Team name</label>
+                <input id="teamName" name="teamName" class="form-control" maxlength="150" required />
+            </div>
+            <div class="row">
+                <div class="col-6 mb-3">
+                    <label class="form-label" for="city">City</label>
+                    <input id="city" name="city" class="form-control" maxlength="100" />
+                </div>
+                <div class="col-6 mb-3">
+                    <label class="form-label" for="homeVenue">Home venue</label>
+                    <input id="homeVenue" name="homeVenue" class="form-control" maxlength="150" />
+                </div>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="ownerName">Your full name</label>
+                <input id="ownerName" name="ownerName" class="form-control" maxlength="150" value="@ticket.Name" required />
+            </div>
+            <button type="submit" class="btn btn-primary w-100">Register club</button>
+            <p class="form-text mt-2 mb-0">Your club stays Pending until a country administrator approves it. You sign in with Google from now on.</p>
+        </form>
+    }
+</div>
 
 @code {
+    [CascadingParameter] public HttpContext? Ctx { get; set; }
     [SupplyParameterFromQuery] public string? Error { get; set; }
-    [SupplyParameterFromQuery] public string? Done { get; set; }
 
+    private RegistrationTicket.Ticket? ticket;
     private List<Country> countries = new();
 
-    protected override async Task OnInitializedAsync() =>
-        countries = await Db.Countries.AsNoTracking().OrderBy(c => c.Name).ToListAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        ticket = Ctx is null ? null : Tickets.Read(Ctx);
+        if (ticket is not null)
+            countries = await Db.Countries.AsNoTracking().OrderBy(c => c.Name).ToListAsync();
+    }
 }
-

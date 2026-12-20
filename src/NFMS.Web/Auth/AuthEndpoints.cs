@@ -1,7 +1,5 @@
 ﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using NFMS.Application.Abstractions;
-using NFMS.Domain.Enums;
 using NFMS.Infrastructure.Identity;
 
 namespace NFMS.Web.Auth;
@@ -13,8 +11,7 @@ public static class AuthEndpoints
         app.MapPost("/auth/login", async (
             [FromForm] string email,
             [FromForm] string password,
-            SignInManager<ApplicationUser> signInManager,
-            IOtpService otp) =>
+            SignInManager<ApplicationUser> signInManager) =>
         {
             var user = await signInManager.UserManager.FindByEmailAsync((email ?? "").Trim());
             if (user is null || !user.IsActive) return Results.Redirect("/login?error=1");
@@ -22,12 +19,8 @@ public static class AuthEndpoints
             var result = await signInManager.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
             if (!result.Succeeded) return Results.Redirect("/login?error=1");
 
-            // Correct password but the email was never verified: send a code instead of signing in.
-            if (!user.EmailConfirmed)
-            {
-                await otp.SendAsync(user.Id, user.Email!, user.FullName, OtpPurpose.VerifyEmail);
-                return Results.Redirect($"/verify-email?email={Uri.EscapeDataString(user.Email!)}&sent=1");
-            }
+            // Not verified yet: the only way to verify is Google.
+            if (!user.EmailConfirmed) return Results.Redirect("/login?error=verify");
 
             await signInManager.SignInAsync(user, isPersistent: false);
             return Results.Redirect("/");

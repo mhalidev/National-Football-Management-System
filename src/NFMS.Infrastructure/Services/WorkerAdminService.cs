@@ -52,7 +52,6 @@ public class WorkerAdminService : IWorkerAdminService
             throw;
         }
 
-        await _members.InviteAsync(account, "the national match data team as a match data worker", ct);
         return RosterResult.Ok();
     }
 
@@ -79,3 +78,4 @@ public class WorkerAdminService : IWorkerAdminService
         return RosterResult.Ok();
     }
 }
+

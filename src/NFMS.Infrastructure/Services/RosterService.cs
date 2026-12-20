@@ -78,7 +78,6 @@ public class RosterService : IRosterService
             throw;
         }
 
-        await _members.InviteAsync(account, $"{team.Name} as a player", ct);
         return RosterResult.Ok();
     }
 
@@ -108,3 +107,4 @@ public class RosterService : IRosterService
         return RosterResult.Ok();
     }
 }
+

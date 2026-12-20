@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using NFMS.Application.Abstractions;
 using NFMS.Infrastructure.BackgroundJobs;
+using NFMS.Infrastructure.Health;
 using NFMS.Infrastructure.Identity;
 using NFMS.Infrastructure.Persistence;
 using NFMS.Infrastructure.Services;
@@ -18,7 +19,6 @@ public static class DependencyInjection
         var connectionString = configuration.GetConnectionString("DefaultConnection")
             ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
 
-        // Cache: Redis when configured, in-memory otherwise.
         var redis = configuration["Redis:ConnectionString"];
         if (!string.IsNullOrWhiteSpace(redis))
             services.AddStackExchangeRedisCache(o => { o.Configuration = redis; o.InstanceName = "nfms:"; });
@@ -78,25 +78,17 @@ public static class DependencyInjection
         services.AddScoped<IMatchLifecycleService, MatchLifecycleService>();
         services.AddScoped<INotificationService, NotificationService>();
         services.AddScoped<IPublicService, PublicService>();
-
-        services.AddHttpClient<BrevoEmailSender>(c => c.Timeout = TimeSpan.FromSeconds(15));
-        services.AddScoped<LogEmailSender>();
-        services.AddScoped<IMailSender>(sp => string.IsNullOrWhiteSpace(configuration["Email:Brevo:ApiKey"])
-            ? sp.GetRequiredService<LogEmailSender>()
-            : sp.GetRequiredService<BrevoEmailSender>());
         services.AddSingleton<IEmailPolicy, EmailPolicy>();
-        services.AddScoped<IOtpService, OtpService>();
         services.AddScoped<MemberAccountService>();
 
         var jobsEnabled = configuration.GetValue("Jobs:Enabled", true);
-        services.AddSingleton(new NFMS.Infrastructure.BackgroundJobs.WorkerHeartbeat { Enabled = jobsEnabled });
+        services.AddSingleton(new WorkerHeartbeat { Enabled = jobsEnabled });
         services.AddHealthChecks()
-            .AddCheck<NFMS.Infrastructure.Health.DatabaseHealthCheck>("database")
-            .AddCheck<NFMS.Infrastructure.Health.CacheHealthCheck>("cache")
-            .AddCheck<NFMS.Infrastructure.Health.WorkerHealthCheck>("background-worker");
+            .AddCheck<DatabaseHealthCheck>("database")
+            .AddCheck<CacheHealthCheck>("cache")
+            .AddCheck<WorkerHealthCheck>("background-worker");
         if (jobsEnabled) services.AddHostedService<MatchLifecycleWorker>();
+
         return services;
     }
 }
-
-
